@@ -203,7 +203,7 @@ export async function runVibeShieldEvaluation(params: {
   // GATE 2: Atlas Vector Immune Cache (Fast Semantic Block)
   // =========================================================================
   const g2T0 = Date.now();
-  const threshold = policy.mode === "strict" ? 0.69 : 0.74;
+  const threshold = policy.mode === "strict" ? 0.67 : 0.77;
   let bestMatch: { family: string; label: string; score: number } | null = null;
 
   if (policy.cache) {
