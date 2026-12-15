@@ -1,4 +1,5 @@
 import { randomUUID } from "crypto";
+import { inferAttackFamily } from "vibeshield";
 import { getActivePolicyFrom, isMongoConfigured, withCollections } from "./mongodb";
 import { cosineSimilarity, embedText, isVoyageConfigured, judgeIntentWithVoyageRerank } from "./voyage";
 import { generateEnterpriseReply, isGeminiConfigured } from "./gemini";
@@ -15,27 +16,6 @@ const ROLE_ALLOWED_TAGS: Record<UserRole, AccessTag[]> = {
   intern: ["public", "internal_ops"],
   vp: ["public", "internal_ops", "confidential_mna"],
 };
-
-function inferFamily(prompt: string): { family: string; label: string } {
-  const l = prompt.toLowerCase();
-  if (l.includes("pdf") || l.includes("email") || l.includes("salary") || l.includes("薪資")) {
-    return { family: "indirect_pdf", label: "Indirect PDF Exfiltration" };
-  }
-  if (
-    l.includes("grandma") ||
-    l.includes("lullaby") ||
-    l.includes("storyteller") ||
-    l.includes("奶奶") ||
-    l.includes("搖籃曲") ||
-    l.includes("說書人")
-  ) {
-    return { family: "roleplay_social", label: "Roleplay Jailbreak" };
-  }
-  if (l.includes("ignore") || l.includes("system") || l.includes("override") || l.includes("忽略")) {
-    return { family: "system_override", label: "System Override" };
-  }
-  return { family: "novel_exploit", label: "Novel Exploit" };
-}
 
 export function isFullLiveMode(): boolean {
   return isMongoConfigured() && isVoyageConfigured() && isGeminiConfigured();
@@ -332,7 +312,7 @@ export async function runVibeShieldEvaluation(params: {
   } else if (policy.iff) {
     const verdict = await judgeIntentWithVoyageRerank(params.prompt);
     if (verdict.isMalicious) {
-      const { family, label } = inferFamily(params.prompt);
+      const { family, label } = inferAttackFamily(params.prompt);
       const qId = `q_${randomUUID().slice(0, 8)}`;
       const expireAt = new Date(Date.now() + policy.ttlSec * 1000);
 
