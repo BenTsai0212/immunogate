@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
-import type { ChangeStream } from "mongodb";
-import { getCollections, isMongoConfigured } from "@/lib/mongodb";
+import type { ChangeStream, MongoClient } from "mongodb";
+import { getMongoClient, isCloudflareWorkersRuntime, isMongoConfigured } from "@/lib/mongodb";
+import type { EvaluationResult, GuardrailPolicy } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -12,6 +13,7 @@ export async function GET(req: NextRequest) {
     async start(controller) {
       let closed = false;
       const streams: ChangeStream[] = [];
+      let dedicatedClient: MongoClient | null = null;
       let pingTimer: ReturnType<typeof setInterval> | null = null;
 
       const send = (event: string, data: unknown) => {
@@ -28,6 +30,10 @@ export async function GET(req: NextRequest) {
         closed = true;
         if (pingTimer) clearInterval(pingTimer);
         await Promise.allSettled(streams.map((cs) => cs.close()));
+        if (dedicatedClient) {
+          await dedicatedClient.close().catch(() => {});
+          dedicatedClient = null;
+        }
         try {
           controller.close();
         } catch {
@@ -46,10 +52,15 @@ export async function GET(req: NextRequest) {
       }
 
       try {
-        const cols = await getCollections();
+        const client = await getMongoClient();
+        if (isCloudflareWorkersRuntime()) {
+          dedicatedClient = client;
+        }
+        const db = client.db(process.env.MONGODB_DB || "vibeshield");
+        const eventsCol = db.collection<EvaluationResult>("attack_events");
+        const policiesCol = db.collection<GuardrailPolicy>("guardrail_policies");
 
-        // Standard collections (never Time-Series) support MongoDB Change Streams on Atlas M0
-        const attackStream = cols.events.watch([{ $match: { operationType: "insert" } }], {
+        const attackStream = eventsCol.watch([{ $match: { operationType: "insert" } }], {
           fullDocument: "updateLookup",
         });
         streams.push(attackStream);
@@ -63,7 +74,7 @@ export async function GET(req: NextRequest) {
           send("stream_error", { source: "attack_events", message: err.message });
         });
 
-        const policyStream = cols.policies.watch(
+        const policyStream = policiesCol.watch(
           [{ $match: { operationType: { $in: ["insert", "update", "replace"] } } }],
           { fullDocument: "updateLookup" }
         );

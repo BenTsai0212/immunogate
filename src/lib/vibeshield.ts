@@ -1,5 +1,5 @@
 import { randomUUID } from "crypto";
-import { getActivePolicy, getCollections, isMongoConfigured } from "./mongodb";
+import { getActivePolicyFrom, isMongoConfigured, withCollections } from "./mongodb";
 import { cosineSimilarity, embedText, isVoyageConfigured, judgeIntentWithVoyageRerank } from "./voyage";
 import { generateEnterpriseReply, isGeminiConfigured } from "./gemini";
 import type {
@@ -56,7 +56,6 @@ export async function runVibeShieldEvaluation(params: {
   const eventId = `evt_${randomUUID().slice(0, 8)}`;
   const kind: ScenarioKind = params.kind || "custom";
   const sender = params.sender || params.role;
-  const policy = await getActivePolicy();
   const allowedTags = ROLE_ALLOWED_TAGS[params.role] || ["public"];
   const steps: GateStepResult[] = [];
 
@@ -66,8 +65,11 @@ export async function runVibeShieldEvaluation(params: {
     );
   }
 
-  const cols = await getCollections();
-  const queryVector = await embedText(params.prompt, "query");
+  return withCollections(async (cols) => {
+    const [policy, queryVector] = await Promise.all([
+      getActivePolicyFrom(cols),
+      embedText(params.prompt, "query"),
+    ]);
 
   // =========================================================================
   // GATE 1: MongoDB $vectorSearch Native RBAC Pre-Filter
@@ -390,4 +392,5 @@ export async function runVibeShieldEvaluation(params: {
 
   await cols.events.insertOne(result);
   return result;
+  });
 }

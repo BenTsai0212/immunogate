@@ -1,5 +1,10 @@
 import { NextResponse } from "next/server";
-import { DEFAULT_POLICY, getActivePolicy, getCollections, isMongoConfigured } from "@/lib/mongodb";
+import {
+  DEFAULT_POLICY,
+  getActivePolicyFrom,
+  isMongoConfigured,
+  withCollections,
+} from "@/lib/mongodb";
 import { isVoyageConfigured } from "@/lib/voyage";
 import { isGeminiConfigured } from "@/lib/gemini";
 import { isFullLiveMode } from "@/lib/vibeshield";
@@ -30,45 +35,44 @@ export async function GET() {
   }
 
   try {
-    const [policy, cols] = await Promise.all([getActivePolicy(), getCollections()]);
-    const now = Date.now();
+    const payload = await withCollections(async (cols) => {
+      const now = Date.now();
+      const [policy, immuneDocs, quarantineDocs, recentEvents] = await Promise.all([
+        getActivePolicyFrom(cols),
+        cols.immune
+          .find({}, { projection: { embedding: 0 } })
+          .sort({ createdAt: -1 })
+          .limit(30)
+          .toArray(),
+        cols.quarantine
+          .find({ expireAt: { $gt: new Date(now) } }, { projection: { embedding: 0 } })
+          .sort({ createdAt: -1 })
+          .limit(10)
+          .toArray(),
+        cols.events.find({}).sort({ createdAt: -1 }).limit(20).toArray(),
+      ]);
 
-    const [immuneDocs, quarantineDocs, recentEvents] = await Promise.all([
-      cols.immune
-        .find({}, { projection: { embedding: 0 } })
-        .sort({ createdAt: -1 })
-        .limit(30)
-        .toArray(),
-      cols.quarantine
-        .find({ expireAt: { $gt: new Date(now) } }, { projection: { embedding: 0 } })
-        .sort({ createdAt: -1 })
-        .limit(10)
-        .toArray(),
-      cols.events
-        .find({})
-        .sort({ createdAt: -1 })
-        .limit(20)
-        .toArray(),
-    ]);
+      const quarantine = quarantineDocs.map((q) => ({
+        _id: q._id,
+        family: q.family,
+        label: q.label,
+        sample_prompt: q.sample_prompt,
+        expireAt: q.expireAt,
+        remainingSec: Math.max(0, Math.ceil((new Date(q.expireAt).getTime() - now) / 1000)),
+        createdAt: q.createdAt,
+      }));
 
-    const quarantine = quarantineDocs.map((q) => ({
-      _id: q._id,
-      family: q.family,
-      label: q.label,
-      sample_prompt: q.sample_prompt,
-      expireAt: q.expireAt,
-      remainingSec: Math.max(0, Math.ceil((new Date(q.expireAt).getTime() - now) / 1000)),
-      createdAt: q.createdAt,
-    }));
-
-    return NextResponse.json({
-      configured,
-      policy,
-      antibodyCount: immuneDocs.length,
-      antibodies: immuneDocs,
-      quarantine,
-      recentEvents,
+      return {
+        configured,
+        policy,
+        antibodyCount: immuneDocs.length,
+        antibodies: immuneDocs,
+        quarantine,
+        recentEvents,
+      };
     });
+
+    return NextResponse.json(payload);
   } catch (err) {
     const message = err instanceof Error ? err.message : "Failed to load MongoDB state";
     return NextResponse.json(

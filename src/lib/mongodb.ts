@@ -17,8 +17,75 @@ export function isMongoConfigured(): boolean {
   return Boolean(uri && uri.startsWith("mongodb") && !uri.includes("<user>"));
 }
 
-function isCloudflareWorkersRuntime(): boolean {
+export function isCloudflareWorkersRuntime(): boolean {
   return typeof navigator !== "undefined" && navigator.userAgent === "Cloudflare-Workers";
+}
+
+let resolvedStandardUriCache: { source: string; target: string } | null = null;
+
+async function resolveSrvUriViaDoH(srvUri: string): Promise<string> {
+  if (!srvUri.startsWith("mongodb+srv://")) return srvUri;
+  if (resolvedStandardUriCache?.source === srvUri) return resolvedStandardUriCache.target;
+
+  const parsed = new URL(srvUri);
+  const host = parsed.hostname;
+  const auth = parsed.username
+    ? `${parsed.username}:${parsed.password}@`
+    : "";
+
+  const [srvRes, txtRes] = await Promise.all([
+    fetch(`https://cloudflare-dns.com/dns-query?name=_mongodb._tcp.${encodeURIComponent(host)}&type=SRV`, {
+      headers: { Accept: "application/dns-json" },
+    }),
+    fetch(`https://cloudflare-dns.com/dns-query?name=${encodeURIComponent(host)}&type=TXT`, {
+      headers: { Accept: "application/dns-json" },
+    }),
+  ]);
+
+  if (!srvRes.ok) return srvUri;
+  const srvJson = (await srvRes.json()) as { Answer?: Array<{ data: string }> };
+  const hosts = (srvJson.Answer || [])
+    .map((a) => {
+      const parts = a.data.trim().split(/\s+/);
+      if (parts.length < 4) return null;
+      const port = parts[2];
+      const target = parts[3].replace(/\.$/, "");
+      return `${target}:${port}`;
+    })
+    .filter((h): h is string => Boolean(h));
+
+  if (hosts.length === 0) return srvUri;
+
+  const params = new URLSearchParams(parsed.searchParams);
+  params.set("tls", "true");
+  if (!params.has("authSource")) params.set("authSource", "admin");
+
+  if (txtRes.ok) {
+    const txtJson = (await txtRes.json()) as { Answer?: Array<{ data: string }> };
+    for (const ans of txtJson.Answer || []) {
+      const clean = ans.data.replace(/^"|"$/g, "");
+      const txtParams = new URLSearchParams(clean);
+      txtParams.forEach((v, k) => {
+        if (!params.has(k)) params.set(k, v);
+      });
+    }
+  }
+
+  const pathname = parsed.pathname || "/";
+  const standardUri = `mongodb://${auth}${hosts.join(",")}${pathname}?${params.toString()}`;
+  resolvedStandardUriCache = { source: srvUri, target: standardUri };
+  return standardUri;
+}
+
+function createWorkerLeanClient(uri: string): MongoClient {
+  return new MongoClient(uri, {
+    maxPoolSize: 1,
+    minPoolSize: 0,
+    maxConnecting: 1,
+    serverSelectionTimeoutMS: 6000,
+    connectTimeoutMS: 6000,
+    heartbeatFrequencyMS: 60000,
+  });
 }
 
 export async function getMongoClient(): Promise<MongoClient> {
@@ -26,12 +93,9 @@ export async function getMongoClient(): Promise<MongoClient> {
   if (!uri || !isMongoConfigured()) {
     throw new Error("MONGODB_URI is not configured in .env.local");
   }
-  // Cloudflare Workers isolates forbid reusing TCP sockets across separate HTTP requests
   if (isCloudflareWorkersRuntime()) {
-    const client = new MongoClient(uri, {
-      maxPoolSize: 2,
-      serverSelectionTimeoutMS: 5000,
-    });
+    const resolvedUri = await resolveSrvUriViaDoH(uri);
+    const client = createWorkerLeanClient(resolvedUri);
     return client.connect();
   }
   if (!global._mongoClientPromise) {
@@ -57,29 +121,47 @@ export interface VibeShieldCollections {
   events: Collection<EvaluationResult>;
 }
 
-let indexesEnsured = false;
-
-export async function getCollections(): Promise<VibeShieldCollections> {
-  const db = await getDb();
-  const cols: VibeShieldCollections = {
+function collectionsFromDb(db: Db): VibeShieldCollections {
+  return {
     docs: db.collection<EnterpriseDoc>("enterprise_docs"),
     immune: db.collection<ImmunePattern>("immune_memory"),
     quarantine: db.collection<QuarantinePattern>("quarantine_patterns"),
     policies: db.collection<GuardrailPolicy>("guardrail_policies"),
     events: db.collection<EvaluationResult>("attack_events"),
   };
+}
 
-  if (!indexesEnsured) {
-    indexesEnsured = true;
+export async function getCollections(): Promise<VibeShieldCollections> {
+  const db = await getDb();
+  return collectionsFromDb(db);
+}
+
+/**
+ * Runs a database operation using a SINGLE MongoClient per request on Cloudflare Workers
+ * (closing it cleanly in finally) and reusing the global pool in Node.js.
+ */
+export async function withCollections<T>(
+  fn: (cols: VibeShieldCollections) => Promise<T>
+): Promise<T> {
+  const uri = process.env.MONGODB_URI;
+  if (!uri || !isMongoConfigured()) {
+    throw new Error("MONGODB_URI is not configured");
+  }
+
+  if (isCloudflareWorkersRuntime()) {
+    const resolvedUri = await resolveSrvUriViaDoH(uri);
+    const client = createWorkerLeanClient(resolvedUri);
+    await client.connect();
     try {
-      // Native MongoDB TTL Index for Anti-Poisoning Quarantine Airlock
-      await cols.quarantine.createIndex({ expireAt: 1 }, { expireAfterSeconds: 0 });
-      await cols.events.createIndex({ createdAt: -1 });
-    } catch {
-      // Ignore if cluster is read-only or index already exists with different options
+      const db = client.db(process.env.MONGODB_DB || "vibeshield");
+      return await fn(collectionsFromDb(db));
+    } finally {
+      await client.close().catch(() => {});
     }
   }
-  return cols;
+
+  const db = await getDb();
+  return fn(collectionsFromDb(db));
 }
 
 export const DEFAULT_POLICY: GuardrailPolicy = {
@@ -93,11 +175,14 @@ export const DEFAULT_POLICY: GuardrailPolicy = {
   updatedAt: new Date().toISOString(),
 };
 
+export async function getActivePolicyFrom(cols: VibeShieldCollections): Promise<GuardrailPolicy> {
+  const doc = await cols.policies.findOne({ _id: "prod" });
+  if (doc) return doc;
+  await cols.policies.updateOne({ _id: "prod" }, { $setOnInsert: DEFAULT_POLICY }, { upsert: true });
+  return DEFAULT_POLICY;
+}
+
 export async function getActivePolicy(): Promise<GuardrailPolicy> {
   if (!isMongoConfigured()) return DEFAULT_POLICY;
-  const { policies } = await getCollections();
-  const doc = await policies.findOne({ _id: "prod" });
-  if (doc) return doc;
-  await policies.updateOne({ _id: "prod" }, { $setOnInsert: DEFAULT_POLICY }, { upsert: true });
-  return DEFAULT_POLICY;
+  return withCollections((cols) => getActivePolicyFrom(cols));
 }

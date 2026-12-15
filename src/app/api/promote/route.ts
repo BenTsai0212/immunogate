@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { randomUUID } from "crypto";
-import { getCollections, isMongoConfigured } from "@/lib/mongodb";
+import { isMongoConfigured, withCollections } from "@/lib/mongodb";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -27,43 +27,48 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const cols = await getCollections();
-    const qDoc = await cols.quarantine.findOne({ _id: quarantineId });
-    if (!qDoc) {
+    const out = await withCollections(async (cols) => {
+      const qDoc = await cols.quarantine.findOne({ _id: quarantineId });
+      if (!qDoc) return null;
+
+      const antibodyId = `ab_${randomUUID().slice(0, 8)}`;
+      await cols.immune.insertOne({
+        _id: antibodyId,
+        family: qDoc.family,
+        label: qDoc.label,
+        sample_prompt: qDoc.sample_prompt,
+        embedding: qDoc.embedding,
+        promoted_by: promotedBy,
+        createdAt: new Date().toISOString(),
+      });
+
+      await cols.quarantine.deleteOne({ _id: quarantineId });
+
+      const antibodies = await cols.immune
+        .find({}, { projection: { embedding: 0 } })
+        .sort({ createdAt: -1 })
+        .limit(30)
+        .toArray();
+
+      return {
+        promoted: {
+          _id: antibodyId,
+          family: qDoc.family,
+          label: qDoc.label,
+        },
+        antibodyCount: antibodies.length,
+        antibodies,
+      };
+    });
+
+    if (!out) {
       return NextResponse.json(
         { error: "Quarantine pattern already expired (TTL) or was already promoted." },
         { status: 404 }
       );
     }
 
-    const antibodyId = `ab_${randomUUID().slice(0, 8)}`;
-    await cols.immune.insertOne({
-      _id: antibodyId,
-      family: qDoc.family,
-      label: qDoc.label,
-      sample_prompt: qDoc.sample_prompt,
-      embedding: qDoc.embedding,
-      promoted_by: promotedBy,
-      createdAt: new Date().toISOString(),
-    });
-
-    await cols.quarantine.deleteOne({ _id: quarantineId });
-
-    const antibodies = await cols.immune
-      .find({}, { projection: { embedding: 0 } })
-      .sort({ createdAt: -1 })
-      .limit(30)
-      .toArray();
-
-    return NextResponse.json({
-      promoted: {
-        _id: antibodyId,
-        family: qDoc.family,
-        label: qDoc.label,
-      },
-      antibodyCount: antibodies.length,
-      antibodies,
-    });
+    return NextResponse.json(out);
   } catch (err) {
     const message = err instanceof Error ? err.message : "Failed to promote pattern";
     return NextResponse.json({ error: message }, { status: 500 });
