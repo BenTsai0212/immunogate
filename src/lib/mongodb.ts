@@ -79,6 +79,7 @@ async function resolveSrvUriViaDoH(srvUri: string): Promise<string> {
 
 function createWorkerLeanClient(uri: string): MongoClient {
   return new MongoClient(uri, {
+    authMechanism: "SCRAM-SHA-1",
     maxPoolSize: 1,
     minPoolSize: 0,
     maxConnecting: 1,

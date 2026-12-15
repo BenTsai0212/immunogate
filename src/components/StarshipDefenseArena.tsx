@@ -337,7 +337,7 @@ function tickerBadge(outcome: EvaluationResult["outcome"]) {
   return { text: "😊 SAFE", cls: "text-cyan-300 bg-cyan-500/15 border-cyan-500/35" };
 }
 
-async function safePostJson(url: string, body?: unknown, retries = 1): Promise<{ ok: boolean; data: Record<string, unknown> }> {
+async function safePostJson(url: string, body?: unknown, retries = 2): Promise<{ ok: boolean; data: Record<string, unknown> }> {
   for (let attempt = 0; attempt <= retries; attempt++) {
     const res = await fetch(url, {
       method: "POST",
@@ -1583,14 +1583,9 @@ export default function StarshipDefenseArena() {
     });
     if (!configured.mongo) return;
     try {
-      const res = await fetch("/api/policy", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(patch),
-      });
-      if (res.ok) {
-        const data = await res.json();
-        if (data.policy) setPolicy(data.policy);
+      const { ok, data } = await safePostJson("/api/policy", patch, 2);
+      if (ok && data.policy) {
+        setPolicy(data.policy as GuardrailPolicy);
       }
     } catch {
       // keep optimistic
@@ -1670,14 +1665,13 @@ export default function StarshipDefenseArena() {
     const w = canvasRef.current?.getBoundingClientRect().width || 800;
 
     try {
-      const res = await fetch("/api/promote", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ quarantineId: current.quarantineId, promotedBy: "commander" }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setErrorBanner(data.error || "Promote failed");
+      const { ok, data } = await safePostJson(
+        "/api/promote",
+        { quarantineId: current.quarantineId, promotedBy: "commander" },
+        2
+      );
+      if (!ok) {
+        setErrorBanner(String(data.error || "Promote failed"));
         return;
       }
       if (Array.isArray(data.antibodies)) {
@@ -1744,10 +1738,9 @@ export default function StarshipDefenseArena() {
     });
 
     try {
-      const res = await fetch("/api/reset", { method: "POST" });
-      if (res.ok) {
-        const data = await res.json();
-        if (data.policy) setPolicy(data.policy);
+      const { ok, data } = await safePostJson("/api/reset", undefined, 2);
+      if (ok) {
+        if (data.policy) setPolicy(data.policy as GuardrailPolicy);
         if (Array.isArray(data.antibodies)) {
           setAntibodies(data.antibodies as AntibodyRecord[]);
         }

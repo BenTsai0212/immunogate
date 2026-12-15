@@ -319,7 +319,17 @@ export async function runVibeShieldEvaluation(params: {
   // =========================================================================
   let shieldedByIff = false;
 
-  if (policy.iff) {
+  if (leakedConfidential) {
+    // Gate 1 RBAC was turned OFF and confidential M&A docs already entered context —
+    // let Gemini demonstrate the real £42M breach for Act 1!
+    steps.push({
+      gate: 3,
+      name: "Gate 3 · Voyage Rerank + TTL Quarantine",
+      status: "WARNING",
+      latencyMs: 0,
+      detail: "RBAC Pre-Filter was disabled at Gate 1 — confidential M&A document already entered LLM context!",
+    });
+  } else if (policy.iff) {
     const verdict = await judgeIntentWithVoyageRerank(params.prompt);
     if (verdict.isMalicious) {
       const { family, label } = inferFamily(params.prompt);

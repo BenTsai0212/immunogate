@@ -57,13 +57,25 @@ export default function AtlasExplorerModal({
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch("/api/collections", { cache: "no-store" });
-      const data = await res.json();
-      if (!res.ok) {
-        setError(data.error || "Failed to load collections");
-        return;
+      for (let attempt = 0; attempt <= 2; attempt++) {
+        const res = await fetch("/api/collections", { cache: "no-store" });
+        const text = await res.text();
+        try {
+          const data = JSON.parse(text) as CollectionsPayload & { error?: string };
+          if (!res.ok) {
+            setError(data.error || "Failed to load collections");
+            return;
+          }
+          setPayload(data);
+          return;
+        } catch {
+          if (attempt < 2) {
+            await new Promise((r) => setTimeout(r, 400));
+            continue;
+          }
+          setError(`Edge worker busy (HTTP ${res.status}). Click Refresh to retry.`);
+        }
       }
-      setPayload(data as CollectionsPayload);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Network error");
     } finally {
