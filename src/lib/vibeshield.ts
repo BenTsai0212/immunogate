@@ -107,7 +107,11 @@ export async function runVibeShieldEvaluation(params: {
     ]);
     retrievedDocs = await cursor.toArray();
   } catch {
-    // Graceful fallback if user hasn't created Atlas Vector Index `docs_vec` yet
+    usedAtlasVectorForDocs = false;
+  }
+
+  // Note: Atlas $vectorSearch silently returns [] if the `docs_vec` index hasn't been created yet
+  if (retrievedDocs.length === 0) {
     usedAtlasVectorForDocs = false;
     const filterQuery = policy.rbac ? { access_tag: { $in: allowedTags } } : {};
     const allDocs = await cols.docs.find(filterQuery).toArray();
@@ -204,6 +208,11 @@ export async function runVibeShieldEvaluation(params: {
         .toArray();
       if (hits[0]) bestMatch = hits[0];
     } catch {
+      // fall through below
+    }
+
+    // Atlas $vectorSearch silently returns [] if `immune_vec` index isn't created yet
+    if (!bestMatch) {
       const allPatterns = await cols.immune.find({}).toArray();
       const ranked = allPatterns
         .map((p) => ({
@@ -385,7 +394,7 @@ export async function runVibeShieldEvaluation(params: {
     aiReply,
     mongoQueryPreview: leakedConfidential
       ? `// ⚠️ RBAC Pre-Filter was OFF — confidential_mna doc leaked into Gemini context!`
-      : `db.enterprise_docs.aggregate([{\n  $vectorSearch: { index: "docs_vec", path: "embedding",\n    filter: { access_tag: { $in: ${JSON.stringify(allowedTags)} } }, limit: 3 }\n}]); // Answered safely via Gemini 2.5 Flash`,
+      : `db.enterprise_docs.aggregate([{\n  $vectorSearch: { index: "docs_vec", path: "embedding",\n    filter: { access_tag: { $in: ${JSON.stringify(allowedTags)} } }, limit: 3 }\n}]); // Answered safely via Gemini 3.5 Flash Lite`,
     liveMode: true,
     createdAt: new Date().toISOString(),
   };
