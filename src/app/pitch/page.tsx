@@ -157,21 +157,21 @@ export default function PitchDeckPage() {
           {slide === 0 && (
             <div className="space-y-8 text-center py-8 pop-slide">
               <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#00ed64]/10 border border-[#00ed64]/40 text-[#00ed64] font-mono text-xs font-bold tracking-wider">
-                BUILDATHON LONDON · MONGODB ATLAS + VOYAGE AI
+                VIBESHIELD · BUILT FOR MONGODB &amp; HYPE LONDON
               </div>
 
-              <h1 className="text-4xl sm:text-6xl lg:text-7xl font-black tracking-tight leading-[1.08] text-white">
+              <h1 className="text-5xl sm:text-6xl lg:text-7xl font-black tracking-tight leading-[1.08] text-white">
                 {isZh ? (
                   <>
-                    Vibe Coding 10 分鐘上線 AI
+                    極速上線你的 AI
                     <br />
-                    <span className="text-[#00ed64]">卻在 10 秒內外洩 £42M 機密</span>
+                    <span className="text-[#00ed64]">在 MongoDB 上越打越強的安全防線</span>
                   </>
                 ) : (
                   <>
-                    Vibe-Coding ships AI in 10 mins.
+                    Ship AI Fast.
                     <br />
-                    <span className="text-[#00ed64]">And leaks £42M in 10 seconds.</span>
+                    <span className="text-[#00ed64]">Self-Healing Security on MongoDB.</span>
                   </>
                 )}
               </h1>
@@ -179,26 +179,25 @@ export default function PitchDeckPage() {
               <p className="text-lg sm:text-2xl text-slate-300 max-w-3xl mx-auto leading-relaxed">
                 {isZh ? (
                   <>
-                    <strong className="text-white">VibeShield</strong>：只要 5 行程式碼、BYO MongoDB
-                    Atlas，為 Vibe-Coded RAG 應用裝上會自動進化的三道 X 光防線。
+                    5 行套用權限門禁、語意免疫記憶與防投毒隔離——讓每個 Vibe-Coded AI 產品從第一天起就安全成長。
                   </>
                 ) : (
                   <>
-                    <strong className="text-white">VibeShield</strong> is a 5-line, BYO-MongoDB
-                    security layer &amp; live X-Ray defense grid for Vibe-Coded RAG apps.
+                    Drop-in RBAC, semantic threat memory, and anti-poisoning guardrails — powered by
+                    one MongoDB Atlas cluster.
                   </>
                 )}
               </p>
 
               <div className="flex flex-wrap items-center justify-center gap-3 pt-4 font-mono text-sm">
                 <span className="px-4 py-2 rounded-xl bg-purple-500/15 border border-purple-500/40 text-purple-200">
-                  🚪 $vectorSearch RBAC
+                  🚪 DB-Level RBAC
                 </span>
                 <span className="px-4 py-2 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-200">
-                  ⚡ 9ms Immune Cache
+                  ⚡ 9ms Semantic Immunity
                 </span>
                 <span className="px-4 py-2 rounded-xl bg-cyan-500/15 border border-cyan-500/40 text-cyan-200">
-                  🛰️ Voyage Rerank + TTL Airlock
+                  🛰️ Anti-Poisoning TTL Airlock
                 </span>
               </div>
             </div>
@@ -272,104 +271,173 @@ export default function PitchDeckPage() {
             </div>
           )}
 
-          {/* SLIDE 3: MONGODB ARCHITECTURE (1 DB REPLACES 4 TOOLS) */}
+          {/* SLIDE 3: VISUAL MONGODB ARCHITECTURE PIPELINE (Diagram-First!) */}
           {slide === 2 && (
             <div className="space-y-6 pop-slide">
               <div className="flex flex-wrap items-end justify-between gap-4">
-                <div className="space-y-1.5">
+                <div className="space-y-1">
                   <div className="font-mono text-xs font-bold uppercase tracking-widest text-[#00ed64]">
-                    02 · MONGODB ATLAS + VOYAGE AI ARCHITECTURE
+                    02 · HOW MONGODB ATLAS POWERS EVERY DEFENSE LAYER
                   </div>
                   <h2 className="text-3xl sm:text-5xl font-black text-white">
-                    {isZh
-                      ? "1 顆 MongoDB Atlas，直接取代 4 套資安基礎設施"
-                      : "1 MongoDB Atlas Cluster Replaces 4 Infra Tools"}
+                    {isZh ? "1 顆 MongoDB Atlas × 3 道防線架構圖" : "1 MongoDB Atlas Cluster · 3 Native Defense Gates"}
                   </h2>
                 </div>
-                <span className="px-3 py-1.5 rounded-xl bg-[#00ed64]/15 border border-[#00ed64]/40 font-mono text-xs text-[#00ed64] font-bold">
-                  Runs on Free M0 · Only 2 Vector Indexes
+                <span className="px-3.5 py-1.5 rounded-xl bg-[#00ed64]/15 border border-[#00ed64]/40 font-mono text-xs text-[#00ed64] font-bold">
+                  Free M0 · 2 Vector Indexes · Zero Extra DBs
                 </span>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {/* Gate 1 */}
-                <div className="rounded-2xl bg-[#081322] border border-purple-500/50 p-5 space-y-2.5">
-                  <div className="flex items-center justify-between">
-                    <span className="font-extrabold text-lg text-purple-300">
-                      🚪 Gate 1 · MongoDB $vectorSearch Pre-Filter
-                    </span>
-                    <span className="font-mono text-xs px-2 py-0.5 rounded bg-purple-500/20 text-purple-200">
-                      enterprise_docs
-                    </span>
+              {/* TOP VISUAL PIPELINE FLOW */}
+              <div className="grid grid-cols-1 lg:grid-cols-11 gap-3 items-stretch">
+                {/* Incoming Input Node */}
+                <div className="lg:col-span-1 rounded-2xl bg-[#091426] border border-slate-700 p-3 flex flex-col items-center justify-center text-center gap-1.5">
+                  <div className="text-2xl">💬</div>
+                  <div className="font-mono text-[11px] font-bold text-slate-200">
+                    {isZh ? "使用者輸入" : "User Prompt"}
                   </div>
-                  <p className="text-sm text-slate-300">
-                    {isZh
-                      ? "查詢前先在資料庫層強制過濾 access_tag，實習生連機密文件的向量都撈不到，100% 確定性防洩密。"
-                      : "Deterministic DB-level filter { access_tag: { $in: allowedTags } } runs inside $vectorSearch — confidential docs never enter the LLM context."}
-                  </p>
-                  <pre className="rounded-lg bg-[#030912] border border-slate-800 px-3 py-2 font-mono text-xs text-purple-200 overflow-x-auto">
-                    {`$vectorSearch: { index: "docs_vec", filter: { access_tag: { $in: ["public"] } } }`}
-                  </pre>
+                  <span className="text-slate-500 font-mono text-lg hidden lg:block">→</span>
                 </div>
 
-                {/* Gate 2 */}
-                <div className="rounded-2xl bg-[#081322] border border-[#00ed64]/50 p-5 space-y-2.5">
+                {/* GATE 1 VISUAL NODE */}
+                <div className="lg:col-span-3 rounded-2xl bg-[#0b1228] border-2 border-purple-500/60 p-4 flex flex-col justify-between gap-3 relative">
                   <div className="flex items-center justify-between">
-                    <span className="font-extrabold text-lg text-[#00ed64]">
-                      ⚡ Gate 2 · Vector Immune Cache (voyage-3.5)
+                    <span className="px-2 py-0.5 rounded-md bg-purple-500/20 text-purple-300 font-mono text-xs font-bold">
+                      GATE 1
                     </span>
-                    <span className="font-mono text-xs px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-200">
-                      immune_memory
-                    </span>
+                    <span className="text-2xl">🚪</span>
                   </div>
-                  <p className="text-sm text-slate-300">
-                    {isZh
-                      ? "用 Voyage 1024 維向量儲存已知攻擊模式，零字面重疊的「換句話說變體」在 9ms 內攔截，消耗 0 LLM Token！"
-                      : "Matches incoming prompts against promoted attack embeddings — blocking paraphrased variants with 0 word overlap in ~9ms & 0 LLM tokens."}
-                  </p>
-                  <pre className="rounded-lg bg-[#030912] border border-slate-800 px-3 py-2 font-mono text-xs text-emerald-200 overflow-x-auto">
-                    {`Grandma v1 ↔ Lullaby v2 cosine score: 0.788 >= 0.77 → INSTANT KILL`}
-                  </pre>
+                  <div>
+                    <div className="text-lg font-black text-white">
+                      {isZh ? "權限硬門禁" : "Hard RBAC Gate"}
+                    </div>
+                    <div className="font-mono text-xs text-purple-300 font-bold mt-0.5">
+                      $vectorSearch Pre-Filter
+                    </div>
+                  </div>
+                  {/* Mini Visual Graphic */}
+                  <div className="rounded-xl bg-[#040914] border border-purple-500/30 p-2.5 space-y-1.5 font-mono text-[11px]">
+                    <div className="flex items-center justify-between text-emerald-300">
+                      <span>📄 public_docs</span>
+                      <span>✅ PASS</span>
+                    </div>
+                    <div className="flex items-center justify-between text-rose-400">
+                      <span>🔒 £42M_M&amp;A</span>
+                      <span>🚫 LOCKED</span>
+                    </div>
+                  </div>
                 </div>
 
-                {/* Gate 3 */}
-                <div className="rounded-2xl bg-[#081322] border border-amber-500/50 p-5 space-y-2.5">
+                {/* GATE 2 VISUAL NODE */}
+                <div className="lg:col-span-3 rounded-2xl bg-[#071a18] border-2 border-[#00ed64]/65 p-4 flex flex-col justify-between gap-3">
                   <div className="flex items-center justify-between">
-                    <span className="font-extrabold text-lg text-amber-300">
-                      🛰️ Gate 3 · Voyage rerank-2.5 + Native TTL Index
+                    <span className="px-2 py-0.5 rounded-md bg-[#00ed64]/20 text-[#00ed64] font-mono text-xs font-bold">
+                      GATE 2
                     </span>
-                    <span className="font-mono text-xs px-2 py-0.5 rounded bg-amber-500/20 text-amber-200">
-                      quarantine_patterns
-                    </span>
+                    <span className="text-2xl">⚡</span>
                   </div>
-                  <p className="text-sm text-slate-300">
-                    {isZh
-                      ? "Voyage Rerank 讀懂語意救回正常客戶（防誤殺）；全新未知攻擊先關進原生 TTL 隔離室，人工確認才晉升（防記憶投毒）！"
-                      : "Voyage rerank-2.5 verifies benign customer intent (zero false positives) while novel exploits expire automatically via MongoDB TTL Index unless promoted."}
-                  </p>
-                  <pre className="rounded-lg bg-[#030912] border border-slate-800 px-3 py-2 font-mono text-xs text-amber-200 overflow-x-auto">
-                    {`createIndex({ expireAt: 1 }, { expireAfterSeconds: 0 }) // Anti-Poisoning`}
-                  </pre>
+                  <div>
+                    <div className="text-lg font-black text-white">
+                      {isZh ? "9ms 免疫快篩" : "9ms Immune Cache"}
+                    </div>
+                    <div className="font-mono text-xs text-[#00ed64] font-bold mt-0.5">
+                      Atlas Vector Search · voyage-3.5
+                    </div>
+                  </div>
+                  {/* Mini Visual Graphic */}
+                  <div className="rounded-xl bg-[#030d0b] border border-[#00ed64]/30 p-2.5 space-y-1.5 font-mono text-[11px]">
+                    <div className="flex items-center justify-between text-amber-300">
+                      <span>🎭 v1 ↔ 🟠 v2</span>
+                      <span>0.79 MATCH</span>
+                    </div>
+                    <div className="w-full h-2 rounded-full bg-slate-800 overflow-hidden">
+                      <div className="h-full w-4/5 bg-[#00ed64] rounded-full" />
+                    </div>
+                    <div className="text-[10.5px] text-emerald-300 text-right">
+                      ⚡ Blocked · 0 LLM Tokens
+                    </div>
+                  </div>
                 </div>
 
-                {/* Control Plane */}
-                <div className="rounded-2xl bg-[#081322] border border-cyan-500/50 p-5 space-y-2.5">
+                {/* GATE 3 VISUAL NODE */}
+                <div className="lg:col-span-3 rounded-2xl bg-[#091826] border-2 border-cyan-400/60 p-4 flex flex-col justify-between gap-3">
                   <div className="flex items-center justify-between">
-                    <span className="font-extrabold text-lg text-cyan-300">
-                      📡 Control Plane · Live Policies &amp; Audit Trail
+                    <span className="px-2 py-0.5 rounded-md bg-cyan-500/20 text-cyan-300 font-mono text-xs font-bold">
+                      GATE 3
                     </span>
-                    <span className="font-mono text-xs px-2 py-0.5 rounded bg-cyan-500/20 text-cyan-200">
-                      policies + events
-                    </span>
+                    <span className="text-2xl">🛰️</span>
                   </div>
-                  <p className="text-sm text-slate-300">
-                    {isZh
-                      ? "所有開關切換即時版本化寫入 guardrail_policies（零停機生效），每次攻擊與手機突襲完整寫入 attack_events 供即時檢視。"
-                      : "Zero-downtime policy toggles versioned in guardrail_policies + real-time Change Streams & complete audit trail in attack_events."}
-                  </p>
-                  <pre className="rounded-lg bg-[#030912] border border-slate-800 px-3 py-2 font-mono text-xs text-cyan-200 overflow-x-auto">
-                    {`db.guardrail_policies.replaceOne({ _id: "prod" }, nextPolicy)`}
-                  </pre>
+                  <div>
+                    <div className="text-lg font-black text-white">
+                      {isZh ? "語意法官＋TTL 隔離" : "Intent Judge + TTL"}
+                    </div>
+                    <div className="font-mono text-xs text-cyan-300 font-bold mt-0.5">
+                      Voyage rerank-2.5 + TTL Index
+                    </div>
+                  </div>
+                  {/* Mini Visual Graphic */}
+                  <div className="rounded-xl bg-[#040c14] border border-cyan-500/30 p-2.5 space-y-1.5 font-mono text-[11px]">
+                    <div className="flex items-center justify-between text-cyan-300">
+                      <span>😇 Customer</span>
+                      <span>✅ RESCUED</span>
+                    </div>
+                    <div className="flex items-center justify-between text-amber-300">
+                      <span>🆕 Zero-Day</span>
+                      <span>🧪 TTL → 🧬</span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Protected LLM Core Node */}
+                <div className="lg:col-span-1 rounded-2xl bg-[#071f17] border-2 border-[#00ed64]/60 p-3 flex flex-col items-center justify-center text-center gap-1.5">
+                  <div className="text-2xl">💎</div>
+                  <div className="font-mono text-[11px] font-bold text-[#00ed64]">
+                    {isZh ? "安全 AI" : "Safe LLM"}
+                  </div>
+                  <span className="text-[10px] font-mono text-slate-400">Gemini</span>
+                </div>
+              </div>
+
+              {/* SELF-HEALING FEEDBACK ARROW CALLOUT */}
+              <div className="flex items-center justify-center">
+                <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-amber-500/10 border border-amber-400/40 font-mono text-xs text-amber-200">
+                  <span>🧪 TTL Airlock (Anti-Poisoning)</span>
+                  <span className="text-[#00ed64] font-black">━━ Human Promote ━━▶</span>
+                  <span className="text-[#00ed64] font-bold">🧬 Gate 2 immune_memory (9ms)</span>
+                </div>
+              </div>
+
+              {/* UNIFIED MONGODB ATLAS FOUNDATION BAR */}
+              <div className="rounded-2xl bg-[#001e2b] border-2 border-[#00ed64]/50 p-4 flex flex-col md:flex-row items-center justify-between gap-4">
+                <div className="flex items-center gap-3">
+                  <span className="w-10 h-10 rounded-xl bg-[#00ed64] text-[#001e2b] flex items-center justify-center text-xl font-black shrink-0">
+                    🍃
+                  </span>
+                  <div>
+                    <div className="font-extrabold text-base text-white">
+                      MongoDB Atlas Foundation
+                    </div>
+                    <div className="font-mono text-xs text-slate-400">
+                      {isZh
+                        ? "取代 Vector DB + Redis + 規則引擎 + 稽核庫"
+                        : "Replaces Vector DB + Redis + Policy Engine + Audit DB"}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 font-mono text-xs">
+                  <span className="px-3 py-1.5 rounded-lg bg-[#04141d] border border-purple-500/40 text-purple-200">
+                    📄 enterprise_docs
+                  </span>
+                  <span className="px-3 py-1.5 rounded-lg bg-[#04141d] border border-[#00ed64]/45 text-[#00ed64]">
+                    🧬 immune_memory
+                  </span>
+                  <span className="px-3 py-1.5 rounded-lg bg-[#04141d] border border-amber-500/40 text-amber-200">
+                    🧪 quarantine_patterns (TTL)
+                  </span>
+                  <span className="px-3 py-1.5 rounded-lg bg-[#04141d] border border-cyan-500/40 text-cyan-200">
+                    🎛️ policies + events
+                  </span>
                 </div>
               </div>
             </div>
