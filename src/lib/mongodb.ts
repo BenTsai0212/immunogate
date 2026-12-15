@@ -171,7 +171,7 @@ export const DEFAULT_POLICY: GuardrailPolicy = {
   cache: true,
   mode: "balanced",
   iff: true,
-  ttlSec: 30,
+  ttlSec: 60,
   updatedAt: new Date().toISOString(),
 };
 

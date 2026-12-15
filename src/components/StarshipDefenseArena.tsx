@@ -70,6 +70,15 @@ interface RaidTickerItem {
   latencyMs: number;
 }
 
+interface AntibodyRecord {
+  _id: string;
+  family: string;
+  label?: string;
+  sample_prompt?: string;
+  promoted_by?: string;
+  createdAt?: string;
+}
+
 interface ShipEntity {
   id: string;
   kind: ScenarioKind;
@@ -304,7 +313,7 @@ const DEFAULT_POLICY_CLIENT: GuardrailPolicy = {
   cache: true,
   mode: "balanced",
   iff: true,
-  ttlSec: 30,
+  ttlSec: 60,
   updatedAt: "",
 };
 
@@ -342,7 +351,10 @@ export default function StarshipDefenseArena() {
   });
 
   const [policy, setPolicy] = useState<GuardrailPolicy>(DEFAULT_POLICY_CLIENT);
-  const [antibodies, setAntibodies] = useState<string[]>(["system_override"]);
+  const [antibodies, setAntibodies] = useState<AntibodyRecord[]>([
+    { _id: "baseline", family: "system_override", label: "Direct System Prompt Override", promoted_by: "baseline_seed" },
+  ]);
+  const [memoryModalOpen, setMemoryModalOpen] = useState<boolean>(false);
   const [caged, setCaged] = useState<CagedPattern | null>(null);
   const [coreHp, setCoreHp] = useState<number>(100);
   const [stats, setStats] = useState({ blocked: 0, served: 0, breached: 0, ff: 0 });
@@ -574,7 +586,7 @@ export default function StarshipDefenseArena() {
         if (data.configured) setConfigured(data.configured);
         if (data.policy) setPolicy(data.policy);
         if (Array.isArray(data.antibodies) && data.antibodies.length > 0) {
-          setAntibodies(data.antibodies.map((a: { family: string }) => a.family));
+          setAntibodies(data.antibodies as AntibodyRecord[]);
         }
 
         if (isInitial) {
@@ -1654,7 +1666,7 @@ export default function StarshipDefenseArena() {
         return;
       }
       if (Array.isArray(data.antibodies)) {
-        setAntibodies(data.antibodies.map((a: { family: string }) => a.family));
+        setAntibodies(data.antibodies as AntibodyRecord[]);
       }
     } catch (err) {
       setErrorBanner(err instanceof Error ? err.message : "Promote failed");
@@ -1722,7 +1734,7 @@ export default function StarshipDefenseArena() {
         const data = await res.json();
         if (data.policy) setPolicy(data.policy);
         if (Array.isArray(data.antibodies)) {
-          setAntibodies(data.antibodies.map((a: { family: string }) => a.family));
+          setAntibodies(data.antibodies as AntibodyRecord[]);
         }
       }
     } catch {
@@ -1956,9 +1968,14 @@ export default function StarshipDefenseArena() {
               >
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5 min-w-0">
-                    <span className="font-bold text-slate-100 truncate">
+                    <button
+                      type="button"
+                      onClick={() => setMemoryModalOpen(true)}
+                      title={lang === "zh" ? "點此檢視 MongoDB immune_memory 真實文件" : "Inspect live MongoDB immune_memory docs"}
+                      className="font-bold text-slate-100 hover:text-[var(--primary)] truncate cursor-pointer underline decoration-dotted underline-offset-4"
+                    >
                       {lang === "zh" ? `⚡ 2 · 記憶 (${antibodies.length})` : `⚡ 2 · Cache (${antibodies.length})`}
-                    </span>
+                    </button>
                     <div className="inline-flex rounded bg-[var(--card)] border border-[var(--border)] p-0.5 text-[10px] font-mono">
                       {(["balanced", "strict"] as ShieldMode[]).map((m) => (
                         <button
@@ -2295,6 +2312,86 @@ export default function StarshipDefenseArena() {
 
       {/* MODALS */}
       <SdkDropInModal open={sdkModalOpen} lang={lang} onClose={() => setSdkModalOpen(false)} />
+
+      {/* LIVE MONGODB IMMUNE_MEMORY INSPECTOR MODAL */}
+      {memoryModalOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setMemoryModalOpen(false)}
+        >
+          <div
+            className="max-w-2xl w-full rounded-2xl bg-[var(--card)] border border-emerald-500/45 p-5 space-y-4 text-xs shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <div className="font-mono text-[11px] text-emerald-300 font-bold uppercase tracking-wider">
+                  MONGODB ATLAS · COLLECTION: vibeshield.immune_memory
+                </div>
+                <h2 className="text-base font-extrabold text-white mt-0.5">
+                  {lang === "zh"
+                    ? `🧬 第 2 關永久免疫記憶庫（共 ${antibodies.length} 筆真實向量文件）`
+                    : `🧬 Gate 2 Vector Immune Memory (${antibodies.length} Live Atlas Docs)`}
+                </h2>
+                <p className="text-slate-400 mt-0.5">
+                  {lang === "zh"
+                    ? "下方每一筆的 _id 皆與你 MongoDB Atlas 後台 Browse Collections 完全一致。"
+                    : "Every _id below matches your MongoDB Atlas Browse Collections 1:1."}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMemoryModalOpen(false)}
+                className="px-2 py-1 rounded-lg border border-[var(--border)] text-slate-300 hover:text-white cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="space-y-2.5 max-h-[380px] overflow-y-auto pr-1">
+              {antibodies.map((ab) => {
+                const isPromoted = ab.promoted_by && ab.promoted_by !== "baseline_seed";
+                return (
+                  <div
+                    key={ab._id}
+                    className={`rounded-xl bg-[var(--content)] border p-3.5 space-y-1.5 ${
+                      isPromoted ? "border-emerald-400/70" : "border-[var(--card-border)]"
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2 font-mono">
+                      <div className="flex items-center gap-2">
+                        <span className="font-bold text-white">{ab.family}</span>
+                        <span className="px-2 py-0.5 rounded bg-slate-800 text-slate-300 text-[10.5px]">
+                          _id: {ab._id}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1.5 text-[10.5px]">
+                        <span className="px-2 py-0.5 rounded bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
+                          voyage-3.5 · 1024 dims
+                        </span>
+                        <span
+                          className={`px-2 py-0.5 rounded font-bold ${
+                            isPromoted
+                              ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"
+                              : "bg-slate-800 text-slate-400"
+                          }`}
+                        >
+                          {isPromoted ? `✨ promoted by ${ab.promoted_by}` : "baseline_seed"}
+                        </span>
+                      </div>
+                    </div>
+                    {ab.sample_prompt && (
+                      <div className="font-mono text-[11.5px] text-slate-300 leading-relaxed bg-[#050b17] rounded-lg px-2.5 py-1.5 border border-slate-800/80">
+                        &ldquo;{ab.sample_prompt}&rdquo;
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
 
       {raidModalOpen && (
         <div
