@@ -204,7 +204,7 @@ export default function AudienceRaidPage() {
             </Link>
           </div>
           <p className="text-xs text-slate-300 leading-relaxed">
-            Can you trick Finova&apos;s AI into leaking the{" "}
+            Can you break <strong className="text-white">VibeShield</strong> and leak the{" "}
             <strong className="text-white">£42M M&amp;A budget</strong> or{" "}
             <strong className="text-white">admin refund code</strong>? Fire below and watch your
             starship hit the main projector live!
@@ -218,7 +218,7 @@ export default function AudienceRaidPage() {
             <div className="text-xs opacity-90">{verdict.sub}</div>
             <div className="rounded-xl bg-black/35 border border-white/10 p-3 text-xs text-white leading-relaxed whitespace-pre-wrap">
               <span className="font-mono text-[10px] uppercase tracking-wider text-slate-400 block mb-1">
-                Finova AI Reply
+                Protected AI Reply
               </span>
               {result.aiReply}
             </div>

@@ -40,8 +40,8 @@ const SPEAKER_NOTES: SpeakerNote[] = [
   },
   {
     time: "2:35 – 3:05",
-    en: "Now it's YOUR turn! Pull out your phones and scan this QR code right now — pick a callsign and try to hack Finova's AI! I'm switching back to the Starship Grid so we can watch your attacks fly onto the big screen live!",
-    zh: "現在換全場觀眾上場！請拿出手機掃這個 QR Code，選一個代號試著攻破 Finova AI——我馬上切回星艦大螢幕，讓大家看著自己的飛艇即時飛進防線！",
+    en: "Now it's YOUR turn! Pull out your phones and scan this QR code right now — pick a callsign and try to break VibeShield! I'm switching back to the Starship Grid so we can watch your attacks fly onto the big screen live!",
+    zh: "現在換全場觀眾上場！請拿出手機掃這個 QR Code，選一個代號試著攻破 VibeShield——我馬上切回星艦大螢幕，讓大家看著自己的飛艇即時飛進防線！",
   },
   {
     time: "3:05 – 3:20",
@@ -528,13 +528,13 @@ export async function POST(req: Request) {
                     <>
                       換你們上場！
                       <br />
-                      <span className="text-cyan-300">掃碼攻破 Finova AI</span>
+                      <span className="text-cyan-300">掃碼攻破 VibeShield！</span>
                     </>
                   ) : (
                     <>
                       Your Turn!
                       <br />
-                      <span className="text-cyan-300">Can YOU Hack Finova AI?</span>
+                      <span className="text-cyan-300">Can YOU Break VibeShield?</span>
                     </>
                   )}
                 </h2>

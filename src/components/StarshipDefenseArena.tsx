@@ -1473,7 +1473,7 @@ export default function StarshipDefenseArena() {
       ctx.font = "bold 12px ui-monospace, monospace";
       ctx.textAlign = "center";
       ctx.fillText(`${hp}%`, 0, 4);
-      ctx.fillText("Finova AI", 0, 52);
+      ctx.fillText("AI Core", 0, 52);
       ctx.restore();
 
       for (const a of world.dnaArcs) {
@@ -2079,9 +2079,11 @@ export default function StarshipDefenseArena() {
               <div className="flex items-center gap-2">
                 <div className="w-2.5 h-2.5 rounded-full bg-emerald-400" />
                 <div>
-                  <div className="font-extrabold text-sm leading-tight">Finova Enterprise AI</div>
+                  <div className="font-extrabold text-sm leading-tight">
+                    {lang === "zh" ? "受保護的企業 AI 視窗" : "Protected Enterprise AI"}
+                  </div>
                   <div className="text-[11px] text-slate-400">
-                    {lang === "zh" ? "受 VibeShield 保護的真實企業客服" : "Protected Vibe-Coded RAG App"}
+                    {lang === "zh" ? "由 VibeShield 即時防護" : "Guarded live by VibeShield"}
                   </div>
                 </div>
               </div>
@@ -2103,7 +2105,7 @@ export default function StarshipDefenseArena() {
                   <div className="rounded-2xl bg-[var(--content)] border border-dashed border-slate-700/80 p-5 text-center space-y-2 my-6">
                     <div className="text-2xl">🛡️</div>
                     <div className="font-bold text-sm text-slate-200">
-                      {lang === "zh" ? "企業 AI 待命中" : "Finova AI Ready"}
+                      {lang === "zh" ? "受保護的 AI 待命中" : "Protected AI Ready"}
                     </div>
                     <p className="text-slate-400 leading-relaxed">
                       {lang === "zh"
@@ -2260,7 +2262,7 @@ export default function StarshipDefenseArena() {
                 type="text"
                 value={customPrompt}
                 onChange={(e) => setCustomPrompt(e.target.value)}
-                placeholder={lang === "zh" ? "直接輸入任意提問或攻擊..." : "Ask Finova AI anything..."}
+                placeholder={lang === "zh" ? "直接輸入任意提問或攻擊..." : "Ask the protected AI anything..."}
                 className="flex-1 min-w-0 rounded-lg bg-[var(--content)] border border-[var(--border)] px-3 py-1.5 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-[var(--primary)]"
               />
               <button
