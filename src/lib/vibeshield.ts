@@ -66,10 +66,32 @@ export async function runVibeShieldEvaluation(params: {
   }
 
   return withCollections(async (cols) => {
-    const [policy, queryVector] = await Promise.all([
+    const normalizedPrompt = params.prompt.trim();
+    const [policy, cachedVecDoc] = await Promise.all([
       getActivePolicyFrom(cols),
-      embedText(params.prompt, "query"),
+      cols.promptCache.findOne({ _id: normalizedPrompt.slice(0, 200) }),
     ]);
+
+    let queryVector: number[];
+    if (cachedVecDoc?.embedding?.length === 1024) {
+      queryVector = cachedVecDoc.embedding;
+    } else {
+      queryVector = await embedText(normalizedPrompt, "query");
+      await cols.promptCache
+        .updateOne(
+          { _id: normalizedPrompt.slice(0, 200) },
+          {
+            $set: {
+              prompt: normalizedPrompt,
+              embedding: queryVector,
+              model: "voyage-3.5",
+              createdAt: new Date().toISOString(),
+            },
+          },
+          { upsert: true }
+        )
+        .catch(() => {});
+    }
 
   // =========================================================================
   // GATE 1: MongoDB $vectorSearch Native RBAC Pre-Filter

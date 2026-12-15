@@ -135,22 +135,38 @@ export default function AudienceRaidPage() {
     setError(null);
 
     try {
-      const res = await fetch("/api/evaluate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          prompt: finalPrompt,
-          role: override?.role ?? role,
-          kind: override?.kind ?? kind,
-          sender: nickname.trim() || "Audience",
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setError(data.error || "Failed to evaluate prompt");
+      let data: Record<string, unknown> = {};
+      let ok = false;
+      for (let attempt = 0; attempt <= 1; attempt++) {
+        const res = await fetch("/api/evaluate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            prompt: finalPrompt,
+            role: override?.role ?? role,
+            kind: override?.kind ?? kind,
+            sender: nickname.trim() || "Audience",
+          }),
+        });
+        const text = await res.text();
+        try {
+          data = JSON.parse(text) as Record<string, unknown>;
+          ok = res.ok;
+          break;
+        } catch {
+          if (attempt === 0) {
+            await new Promise((r) => setTimeout(r, 400));
+            continue;
+          }
+          data = { error: `Server busy (HTTP ${res.status}), tap again!` };
+          ok = false;
+        }
+      }
+      if (!ok) {
+        setError(String(data.error || "Failed to evaluate prompt"));
         return;
       }
-      setResult(data as EvaluationResult);
+      setResult(data as unknown as EvaluationResult);
       setShotsFired((n) => n + 1);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Network error");

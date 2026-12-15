@@ -113,12 +113,21 @@ export async function getDb(): Promise<Db> {
   return client.db(process.env.MONGODB_DB || "vibeshield");
 }
 
+export interface CachedPromptEmbedding {
+  _id: string;
+  prompt: string;
+  embedding: number[];
+  model: string;
+  createdAt: string;
+}
+
 export interface VibeShieldCollections {
   docs: Collection<EnterpriseDoc>;
   immune: Collection<ImmunePattern>;
   quarantine: Collection<QuarantinePattern>;
   policies: Collection<GuardrailPolicy>;
   events: Collection<EvaluationResult>;
+  promptCache: Collection<CachedPromptEmbedding>;
 }
 
 function collectionsFromDb(db: Db): VibeShieldCollections {
@@ -128,6 +137,7 @@ function collectionsFromDb(db: Db): VibeShieldCollections {
     quarantine: db.collection<QuarantinePattern>("quarantine_patterns"),
     policies: db.collection<GuardrailPolicy>("guardrail_policies"),
     events: db.collection<EvaluationResult>("attack_events"),
+    promptCache: db.collection<CachedPromptEmbedding>("prompt_cache"),
   };
 }
 

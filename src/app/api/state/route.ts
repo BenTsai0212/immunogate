@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import {
   DEFAULT_POLICY,
   getActivePolicyFrom,
@@ -12,7 +12,8 @@ import { isFullLiveMode } from "@/lib/vibeshield";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-export async function GET() {
+export async function GET(req: NextRequest) {
+  const pollOnly = req.nextUrl.searchParams.get("pollOnly") === "1";
   const configured = {
     mongo: isMongoConfigured(),
     voyage: isVoyageConfigured(),
@@ -36,6 +37,12 @@ export async function GET() {
 
   try {
     const payload = await withCollections(async (cols) => {
+      // Lightweight single-query poll mode during Act 4 Audience Raid to save Workers CPU
+      if (pollOnly) {
+        const recentEvents = await cols.events.find({}).sort({ createdAt: -1 }).limit(8).toArray();
+        return { configured, recentEvents };
+      }
+
       const now = Date.now();
       const [policy, immuneDocs, quarantineDocs, recentEvents] = await Promise.all([
         getActivePolicyFrom(cols),

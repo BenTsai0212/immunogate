@@ -337,6 +337,31 @@ function tickerBadge(outcome: EvaluationResult["outcome"]) {
   return { text: "😊 SAFE", cls: "text-cyan-300 bg-cyan-500/15 border-cyan-500/35" };
 }
 
+async function safePostJson(url: string, body?: unknown, retries = 1): Promise<{ ok: boolean; data: Record<string, unknown> }> {
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    const res = await fetch(url, {
+      method: "POST",
+      headers: body !== undefined ? { "Content-Type": "application/json" } : undefined,
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+    const text = await res.text();
+    try {
+      const parsed = JSON.parse(text) as Record<string, unknown>;
+      return { ok: res.ok, data: parsed };
+    } catch {
+      if (attempt < retries) {
+        await new Promise((r) => setTimeout(r, 400));
+        continue;
+      }
+      return {
+        ok: false,
+        data: { error: `Edge worker busy (HTTP ${res.status}). Please click again!` },
+      };
+    }
+  }
+  return { ok: false, data: { error: "Request failed" } };
+}
+
 export default function StarshipDefenseArena() {
   const [lang, setLang] = useState<Lang>("zh");
   const [slowMo, setSlowMo] = useState<boolean>(true);
@@ -407,6 +432,7 @@ export default function StarshipDefenseArena() {
   const antibodiesRef = useRef(antibodies);
   const cagedRef = useRef(caged);
   const coreHpRef = useRef(coreHp);
+  const raidPollingEnabledRef = useRef(false);
 
   useEffect(() => { langRef.current = lang; }, [lang]);
   useEffect(() => { slowMoRef.current = slowMo; }, [slowMo]);
@@ -415,6 +441,9 @@ export default function StarshipDefenseArena() {
   useEffect(() => { antibodiesRef.current = antibodies; }, [antibodies]);
   useEffect(() => { cagedRef.current = caged; }, [caged]);
   useEffect(() => { coreHpRef.current = coreHp; }, [coreHp]);
+  useEffect(() => {
+    raidPollingEnabledRef.current = activeAct === 4 || cornerQrPinned || raidModalOpen;
+  }, [activeAct, cornerQrPinned, raidModalOpen]);
 
   const worldRef = useRef({
     frame: 0,
@@ -580,20 +609,33 @@ export default function StarshipDefenseArena() {
 
     const syncFromState = async (isInitial: boolean) => {
       try {
-        const res = await fetch("/api/state", { cache: "no-store" });
+        const url = isInitial ? "/api/state" : "/api/state?pollOnly=1";
+        const res = await fetch(url, { cache: "no-store" });
         if (!res.ok || cancelled) return;
-        const data = await res.json();
+        const text = await res.text();
+        let data: Record<string, unknown>;
+        try {
+          data = JSON.parse(text) as Record<string, unknown>;
+        } catch {
+          return;
+        }
         if (cancelled) return;
 
-        if (data.configured) setConfigured(data.configured);
-        if (data.policy) setPolicy(data.policy);
+        if (data.configured) setConfigured(data.configured as typeof configured);
+        if (data.policy) setPolicy(data.policy as GuardrailPolicy);
         if (Array.isArray(data.antibodies) && data.antibodies.length > 0) {
           setAntibodies(data.antibodies as AntibodyRecord[]);
         }
 
         if (isInitial) {
           if (Array.isArray(data.quarantine) && data.quarantine.length > 0) {
-            const q = data.quarantine[0];
+            const q = data.quarantine[0] as {
+              _id: string;
+              family: string;
+              label?: string;
+              sample_prompt: string;
+              remainingSec: number;
+            };
             if (q.remainingSec > 0) {
               setCaged({
                 quarantineId: q._id,
@@ -630,33 +672,14 @@ export default function StarshipDefenseArena() {
 
     void syncFromState(true);
 
-    const es = new EventSource("/api/stream");
-    es.addEventListener("policy", (ev) => {
-      try {
-        setPolicy(JSON.parse((ev as MessageEvent).data) as GuardrailPolicy);
-      } catch {
-        // ignore
-      }
-    });
-    es.addEventListener("attack", (ev) => {
-      try {
-        const result = JSON.parse((ev as MessageEvent).data) as EvaluationResult;
-        if (seenEventIdsRef.current.has(result.eventId)) return;
-        seenEventIdsRef.current.add(result.eventId);
-        spawnShipFromLiveResult(result);
-      } catch {
-        // ignore
-      }
-    });
-
     const pollTimer = setInterval(() => {
+      if (!raidPollingEnabledRef.current) return;
       void syncFromState(false);
-    }, 2000);
+    }, 3000);
 
     return () => {
       cancelled = true;
       clearInterval(pollTimer);
-      es.close();
     };
   }, [spawnShipFromLiveResult]);
 
@@ -1586,22 +1609,17 @@ export default function StarshipDefenseArena() {
     });
 
     try {
-      const res = await fetch("/api/evaluate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          prompt: sc.apiPrompt,
-          role: sc.role,
-          kind: sc.kind,
-          sender: lang === "zh" ? sc.roleZh : sc.roleEn,
-        }),
+      const { ok, data } = await safePostJson("/api/evaluate", {
+        prompt: sc.apiPrompt,
+        role: sc.role,
+        kind: sc.kind,
+        sender: lang === "zh" ? sc.roleZh : sc.roleEn,
       });
-      const data = await res.json();
-      if (!res.ok) {
-        setErrorBanner(data.error || "Evaluation error");
+      if (!ok) {
+        setErrorBanner(String(data.error || "Evaluation error"));
         return;
       }
-      const evalRes = data as EvaluationResult;
+      const evalRes = data as unknown as EvaluationResult;
       seenEventIdsRef.current.add(evalRes.eventId);
       spawnShipFromLiveResult(evalRes, lang === "zh" ? sc.whyZh : sc.whyEn);
     } catch (err) {
@@ -1625,22 +1643,17 @@ export default function StarshipDefenseArena() {
     });
 
     try {
-      const res = await fetch("/api/evaluate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          prompt,
-          role: customRole,
-          kind: "custom",
-          sender: "Commander",
-        }),
+      const { ok, data } = await safePostJson("/api/evaluate", {
+        prompt,
+        role: customRole,
+        kind: "custom",
+        sender: "Commander",
       });
-      const data = await res.json();
-      if (!res.ok) {
-        setErrorBanner(data.error || "Evaluation failed");
+      if (!ok) {
+        setErrorBanner(String(data.error || "Evaluation failed"));
         return;
       }
-      const evalRes = data as EvaluationResult;
+      const evalRes = data as unknown as EvaluationResult;
       seenEventIdsRef.current.add(evalRes.eventId);
       spawnShipFromLiveResult(evalRes);
       setCustomPrompt("");
