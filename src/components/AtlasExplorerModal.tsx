@@ -228,7 +228,7 @@ export default function AtlasExplorerModal({
                 {activeBucket?.docs.map((doc, idx) => {
                   const isPromoted =
                     selected === "immune_memory" &&
-                    doc.promoted_by &&
+                    typeof doc.promoted_by === "string" &&
                     doc.promoted_by !== "baseline_seed";
                   return (
                     <div
