@@ -1,0 +1,18 @@
+{
+  "fields": [
+    {
+      "type": "vector",
+      "path": "embedding",
+      "numDimensions": 1024,
+      "similarity": "cosine"
+    },
+    {
+      "type": "filter",
+      "path": "access_tag"
+    },
+    {
+      "type": "filter",
+      "path": "tenant_id"
+    }
+  ]
+}

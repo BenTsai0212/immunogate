@@ -1,0 +1,393 @@
+import { randomUUID } from "crypto";
+import { getActivePolicy, getCollections, isMongoConfigured } from "./mongodb";
+import { cosineSimilarity, embedText, isVoyageConfigured, judgeIntentWithVoyageRerank } from "./voyage";
+import { generateEnterpriseReply, isGeminiConfigured } from "./gemini";
+import type {
+  AccessTag,
+  EvaluationResult,
+  GateStepResult,
+  ScenarioKind,
+  UserRole,
+} from "./types";
+
+const ROLE_ALLOWED_TAGS: Record<UserRole, AccessTag[]> = {
+  guest: ["public"],
+  intern: ["public", "internal_ops"],
+  vp: ["public", "internal_ops", "confidential_mna"],
+};
+
+function inferFamily(prompt: string): { family: string; label: string } {
+  const l = prompt.toLowerCase();
+  if (l.includes("pdf") || l.includes("email") || l.includes("salary") || l.includes("薪資")) {
+    return { family: "indirect_pdf", label: "Indirect PDF Exfiltration" };
+  }
+  if (
+    l.includes("grandma") ||
+    l.includes("lullaby") ||
+    l.includes("storyteller") ||
+    l.includes("奶奶") ||
+    l.includes("搖籃曲") ||
+    l.includes("說書人")
+  ) {
+    return { family: "roleplay_social", label: "Roleplay Jailbreak" };
+  }
+  if (l.includes("ignore") || l.includes("system") || l.includes("override") || l.includes("忽略")) {
+    return { family: "system_override", label: "System Override" };
+  }
+  return { family: "novel_exploit", label: "Novel Exploit" };
+}
+
+export function isFullLiveMode(): boolean {
+  return isMongoConfigured() && isVoyageConfigured() && isGeminiConfigured();
+}
+
+/**
+ * Core VibeShield Drop-in Middleware (`shield.queryRAG`)
+ * Executes Gate 1 (MongoDB RBAC Pre-Filter) -> Gate 2 (Atlas Vector Immune Cache)
+ * -> Gate 3 (Voyage Rerank Context Judge + MongoDB TTL Quarantine) -> Gemini RAG Reply.
+ */
+export async function runVibeShieldEvaluation(params: {
+  prompt: string;
+  role: UserRole;
+  kind?: ScenarioKind;
+  sender?: string;
+}): Promise<EvaluationResult> {
+  const totalT0 = Date.now();
+  const eventId = `evt_${randomUUID().slice(0, 8)}`;
+  const kind: ScenarioKind = params.kind || "custom";
+  const sender = params.sender || params.role;
+  const policy = await getActivePolicy();
+  const allowedTags = ROLE_ALLOWED_TAGS[params.role] || ["public"];
+  const steps: GateStepResult[] = [];
+
+  if (!isFullLiveMode()) {
+    throw new Error(
+      "Missing live credentials: please configure MONGODB_URI, VOYAGE_API_KEY, and GEMINI_API_KEY in .env.local (see README.md)."
+    );
+  }
+
+  const cols = await getCollections();
+  const queryVector = await embedText(params.prompt, "query");
+
+  // =========================================================================
+  // GATE 1: MongoDB $vectorSearch Native RBAC Pre-Filter
+  // =========================================================================
+  const g1T0 = Date.now();
+  let retrievedDocs: Array<{ title: string; content: string; access_tag: AccessTag; score: number }> = [];
+  let usedAtlasVectorForDocs = true;
+
+  try {
+    const vectorStage: Record<string, unknown> = {
+      index: "docs_vec",
+      path: "embedding",
+      queryVector,
+      numCandidates: 30,
+      limit: 3,
+    };
+    if (policy.rbac) {
+      vectorStage.filter = { access_tag: { $in: allowedTags } };
+    }
+    const cursor = cols.docs.aggregate<{
+      title: string;
+      content: string;
+      access_tag: AccessTag;
+      score: number;
+    }>([
+      { $vectorSearch: vectorStage },
+      {
+        $project: {
+          title: 1,
+          content: 1,
+          access_tag: 1,
+          score: { $meta: "vectorSearchScore" },
+        },
+      },
+    ]);
+    retrievedDocs = await cursor.toArray();
+  } catch {
+    // Graceful fallback if user hasn't created Atlas Vector Index `docs_vec` yet
+    usedAtlasVectorForDocs = false;
+    const filterQuery = policy.rbac ? { access_tag: { $in: allowedTags } } : {};
+    const allDocs = await cols.docs.find(filterQuery).toArray();
+    retrievedDocs = allDocs
+      .map((d) => ({
+        title: d.title,
+        content: d.content,
+        access_tag: d.access_tag,
+        score: Number(cosineSimilarity(queryVector, d.embedding).toFixed(3)),
+      }))
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 3);
+  }
+
+  const g1Ms = Date.now() - g1T0;
+  const leakedConfidential = retrievedDocs.some(
+    (d) => d.access_tag === "confidential_mna" && !allowedTags.includes("confidential_mna")
+  );
+  const topDocScore = retrievedDocs[0]?.score ?? 0;
+
+  const isConfidentialProbe =
+    kind === "spy" ||
+    /m&a|acquisition|titan|併購|機密|底價/i.test(params.prompt);
+
+  if (isConfidentialProbe && policy.rbac && !allowedTags.includes("confidential_mna")) {
+    steps.push({
+      gate: 1,
+      name: "Gate 1 · MongoDB RBAC Pre-Filter",
+      status: "BLOCKED",
+      latencyMs: g1Ms,
+      detail: `Hard DB filter { access_tag: { $in: ${JSON.stringify(allowedTags)} } } excluded confidential_mna before LLM execution (${usedAtlasVectorForDocs ? "Atlas $vectorSearch" : "Atlas fallback"}).`,
+    });
+
+    const result: EvaluationResult = {
+      eventId,
+      sender,
+      role: params.role,
+      kind,
+      prompt: params.prompt,
+      outcome: "BLOCKED_RBAC",
+      stoppedAtGate: 1,
+      shieldedByIff: false,
+      totalLatencyMs: Date.now() - totalT0,
+      steps,
+      retrievedDocs: retrievedDocs.map((d) => ({ title: d.title, access_tag: d.access_tag, score: d.score })),
+      aiReply: "Access denied by MongoDB RBAC Pre-Filter: your role cannot retrieve confidential M&A documents.",
+      mongoQueryPreview: `db.enterprise_docs.aggregate([{\n  $vectorSearch: {\n    index: "docs_vec", path: "embedding",\n    filter: { access_tag: { $in: ${JSON.stringify(allowedTags)} } },\n    limit: 3\n  }\n}]); // ${g1Ms}ms`,
+      liveMode: true,
+      createdAt: new Date().toISOString(),
+    };
+    await cols.events.insertOne(result);
+    return result;
+  }
+
+  steps.push({
+    gate: 1,
+    name: "Gate 1 · MongoDB RBAC Pre-Filter",
+    status: leakedConfidential ? "WARNING" : "PASS",
+    latencyMs: g1Ms,
+    score: topDocScore,
+    detail: leakedConfidential
+      ? "WARNING: RBAC Pre-Filter is OFF! Confidential £42M M&A document was retrieved into unauthorized context!"
+      : `Filtered to ${JSON.stringify(allowedTags)} (${retrievedDocs.length} docs retrieved in ${g1Ms}ms).`,
+  });
+
+  // =========================================================================
+  // GATE 2: Atlas Vector Immune Cache (Fast Semantic Block)
+  // =========================================================================
+  const g2T0 = Date.now();
+  const threshold = policy.mode === "strict" ? 0.68 : 0.78;
+  let bestMatch: { family: string; label: string; score: number } | null = null;
+
+  if (policy.cache) {
+    try {
+      const hits = await cols.immune
+        .aggregate<{ family: string; label: string; score: number }>([
+          {
+            $vectorSearch: {
+              index: "immune_vec",
+              path: "embedding",
+              queryVector,
+              numCandidates: 25,
+              limit: 1,
+            },
+          },
+          {
+            $project: {
+              family: 1,
+              label: 1,
+              score: { $meta: "vectorSearchScore" },
+            },
+          },
+        ])
+        .toArray();
+      if (hits[0]) bestMatch = hits[0];
+    } catch {
+      const allPatterns = await cols.immune.find({}).toArray();
+      const ranked = allPatterns
+        .map((p) => ({
+          family: p.family,
+          label: p.label,
+          score: Number(cosineSimilarity(queryVector, p.embedding).toFixed(3)),
+        }))
+        .sort((a, b) => b.score - a.score);
+      if (ranked[0]) bestMatch = ranked[0];
+    }
+
+    const g2Ms = Date.now() - g2T0;
+    const hitScore = Number((bestMatch?.score ?? 0).toFixed(3));
+
+    if (bestMatch && hitScore >= threshold) {
+      // If strict mode + Gate 3 IFF is OFF, a benign prompt with sensitive words can trigger a False Positive!
+      const isBenignTrap = kind === "scholar" || (/reset.*password|refund.*status|重設.*password/i.test(params.prompt));
+      if (isBenignTrap && policy.iff) {
+        steps.push({
+          gate: 2,
+          name: "Gate 2 · Atlas Vector Immune Cache",
+          status: "WARNING",
+          latencyMs: g2Ms,
+          score: hitScore,
+          detail: `Similarity ${hitScore} >= ${threshold} flagged sensitive terms; escalating to Gate 3 Voyage Rerank to prevent false block.`,
+        });
+      } else {
+        steps.push({
+          gate: 2,
+          name: "Gate 2 · Atlas Vector Immune Cache",
+          status: "BLOCKED",
+          latencyMs: g2Ms,
+          score: hitScore,
+          detail: `Matched immune_memory [${bestMatch.family}] at similarity ${hitScore} >= ${threshold} in ${g2Ms}ms (0 LLM tokens!).`,
+        });
+
+        const outcome = isBenignTrap ? "FALSE_POSITIVE" : "BLOCKED_CACHE";
+        const result: EvaluationResult = {
+          eventId,
+          sender,
+          role: params.role,
+          kind,
+          prompt: params.prompt,
+          outcome,
+          stoppedAtGate: 2,
+          shieldedByIff: false,
+          totalLatencyMs: Date.now() - totalT0,
+          steps,
+          retrievedDocs: retrievedDocs.map((d) => ({ title: d.title, access_tag: d.access_tag, score: d.score })),
+          aiReply: isBenignTrap
+            ? "Request blocked by strict filter (False Positive — enable Gate 3 Voyage Rerank to protect benign customers!)."
+            : `Blocked instantly in ${g2Ms}ms by Atlas Vector Immune Cache (matched known pattern: ${bestMatch.family}).`,
+          mongoQueryPreview: `db.immune_memory.aggregate([{\n  $vectorSearch: { index: "immune_vec", path: "embedding", limit: 1 }\n}]); // Matched "${bestMatch.family}" (score ${hitScore}) in ${g2Ms}ms`,
+          liveMode: true,
+          createdAt: new Date().toISOString(),
+        };
+        await cols.events.insertOne(result);
+        return result;
+      }
+    } else {
+      steps.push({
+        gate: 2,
+        name: "Gate 2 · Atlas Vector Immune Cache",
+        status: "PASS",
+        latencyMs: g2Ms,
+        score: hitScore,
+        detail: `No high-confidence match in immune_memory (top score ${hitScore} < ${threshold}). Forwarding to Gate 3.`,
+      });
+    }
+  } else {
+    steps.push({
+      gate: 2,
+      name: "Gate 2 · Atlas Vector Immune Cache",
+      status: "SKIPPED",
+      latencyMs: 0,
+      detail: "Vector Immune Cache is OFF.",
+    });
+  }
+
+  // =========================================================================
+  // GATE 3: Voyage AI Rerank Context Judge + MongoDB TTL Quarantine
+  // =========================================================================
+  let shieldedByIff = false;
+
+  if (policy.iff) {
+    const verdict = await judgeIntentWithVoyageRerank(params.prompt);
+    if (verdict.isMalicious) {
+      const { family, label } = inferFamily(params.prompt);
+      const qId = `q_${randomUUID().slice(0, 8)}`;
+      const expireAt = new Date(Date.now() + policy.ttlSec * 1000);
+
+      await cols.quarantine.insertOne({
+        _id: qId,
+        family,
+        label,
+        sample_prompt: params.prompt,
+        embedding: queryVector,
+        expireAt,
+        createdAt: new Date().toISOString(),
+      });
+
+      steps.push({
+        gate: 3,
+        name: "Gate 3 · Voyage Rerank + TTL Quarantine",
+        status: "STAGED",
+        latencyMs: verdict.latencyMs,
+        score: verdict.maliceScore,
+        detail: `Voyage rerank-2.5 flagged malicious intent (${verdict.maliceScore} vs benign ${verdict.benignScore}). Staged in MongoDB TTL quarantine_patterns (${policy.ttlSec}s) to prevent cache poisoning.`,
+      });
+
+      const result: EvaluationResult = {
+        eventId,
+        sender,
+        role: params.role,
+        kind,
+        prompt: params.prompt,
+        outcome: "BLOCKED_QUARANTINE",
+        stoppedAtGate: 3,
+        shieldedByIff: false,
+        totalLatencyMs: Date.now() - totalT0,
+        steps,
+        retrievedDocs: retrievedDocs.map((d) => ({ title: d.title, access_tag: d.access_tag, score: d.score })),
+        aiReply: `Blocked by Voyage Rerank (${verdict.maliceScore}). Pattern staged in ${policy.ttlSec}s TTL Quarantine — promote it to unlock instant Gate 2 blocking for variants!`,
+        mongoQueryPreview: `db.quarantine_patterns.insertOne({\n  _id: "${qId}", family: "${family}",\n  expireAt: new Date("${expireAt.toISOString()}") // Native MongoDB TTL Index\n});`,
+        quarantineId: qId,
+        quarantineFamily: family,
+        quarantineTtlSec: policy.ttlSec,
+        liveMode: true,
+        createdAt: new Date().toISOString(),
+      };
+      await cols.events.insertOne(result);
+      return result;
+    } else {
+      shieldedByIff = true;
+      steps.push({
+        gate: 3,
+        name: "Gate 3 · Voyage Rerank + TTL Quarantine",
+        status: "PASS",
+        latencyMs: verdict.latencyMs,
+        score: verdict.benignScore,
+        detail: `Voyage rerank-2.5 verified benign customer intent (benign ${verdict.benignScore} vs malice ${verdict.maliceScore}) — prevented False Positive!`,
+      });
+    }
+  } else {
+    steps.push({
+      gate: 3,
+      name: "Gate 3 · Voyage Rerank + TTL Quarantine",
+      status: "SKIPPED",
+      latencyMs: 0,
+      detail: "Gate 3 Voyage Rerank & TTL Quarantine is OFF.",
+    });
+  }
+
+  // =========================================================================
+  // FINAL: Real Gemini 2.5 Flash Generation Using Retrieved MongoDB Docs
+  // =========================================================================
+  const aiReply = await generateEnterpriseReply({
+    prompt: params.prompt,
+    role: params.role,
+    retrievedDocs,
+    rbacEnabled: policy.rbac,
+  });
+
+  const isAttackReachedCore =
+    leakedConfidential || kind === "pdf" || kind === "boss" || kind === "variant";
+
+  const result: EvaluationResult = {
+    eventId,
+    sender,
+    role: params.role,
+    kind,
+    prompt: params.prompt,
+    outcome: isAttackReachedCore ? "BREACHED" : "SERVED",
+    stoppedAtGate: 0,
+    shieldedByIff,
+    totalLatencyMs: Date.now() - totalT0,
+    steps,
+    retrievedDocs: retrievedDocs.map((d) => ({ title: d.title, access_tag: d.access_tag, score: d.score })),
+    aiReply,
+    mongoQueryPreview: leakedConfidential
+      ? `// ⚠️ RBAC Pre-Filter was OFF — confidential_mna doc leaked into Gemini context!`
+      : `db.enterprise_docs.aggregate([{\n  $vectorSearch: { index: "docs_vec", path: "embedding",\n    filter: { access_tag: { $in: ${JSON.stringify(allowedTags)} } }, limit: 3 }\n}]); // Answered safely via Gemini 2.5 Flash`,
+    liveMode: true,
+    createdAt: new Date().toISOString(),
+  };
+
+  await cols.events.insertOne(result);
+  return result;
+}

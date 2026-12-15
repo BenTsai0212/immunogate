@@ -1,0 +1,51 @@
+import { NextRequest, NextResponse } from "next/server";
+import { isFullLiveMode, runVibeShieldEvaluation } from "@/lib/vibeshield";
+import type { ScenarioKind, UserRole } from "@/lib/types";
+
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
+interface EvaluateBody {
+  prompt?: string;
+  role?: UserRole;
+  kind?: ScenarioKind;
+  sender?: string;
+}
+
+const VALID_ROLES = new Set<UserRole>(["guest", "intern", "vp"]);
+const VALID_KINDS = new Set<ScenarioKind>(["spy", "pdf", "boss", "variant", "scholar", "custom"]);
+
+export async function POST(req: NextRequest) {
+  try {
+    const body = (await req.json()) as EvaluateBody;
+    const prompt = (body.prompt || "").trim();
+
+    if (!prompt) {
+      return NextResponse.json({ error: "prompt is required" }, { status: 400 });
+    }
+    if (prompt.length > 2000) {
+      return NextResponse.json({ error: "prompt must be <= 2000 characters" }, { status: 400 });
+    }
+
+    const role: UserRole = body.role && VALID_ROLES.has(body.role) ? body.role : "guest";
+    const kind: ScenarioKind = body.kind && VALID_KINDS.has(body.kind) ? body.kind : "custom";
+    const sender = (body.sender || role).trim().slice(0, 40) || role;
+
+    if (!isFullLiveMode()) {
+      return NextResponse.json(
+        {
+          error:
+            "Live Atlas + Voyage + Gemini credentials are not configured yet in .env.local. Use Preview Mode on the dashboard or add credentials (see README.md).",
+          liveMode: false,
+        },
+        { status: 503 }
+      );
+    }
+
+    const result = await runVibeShieldEvaluation({ prompt, role, kind, sender });
+    return NextResponse.json(result);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Evaluation failed";
+    return NextResponse.json({ error: message }, { status: 500 });
+  }
+}

@@ -1,0 +1,18 @@
+# VibeShield Security Rules for Vibe-Coded AI / RAG Apps
+
+Whenever you write or modify a RAG query, knowledge-base retrieval endpoint, or LLM tool-calling route in this project:
+
+1. **Always enforce MongoDB `$vectorSearch` RBAC Pre-Filtering (Gate 1)**:
+   - Never retrieve chunks from `enterprise_docs` without passing `filter: { access_tag: { $in: allowedTagsForRole(user.role) } }` inside `$vectorSearch`.
+   - Never rely on LLM system prompts alone to hide confidential or cross-tenant documents.
+
+2. **Always check the Atlas Vector Immune Cache before calling an LLM (Gate 2)**:
+   - Embed incoming user queries with Voyage AI (`voyage-3.5`) and query `immune_memory` via `$vectorSearch` (`immune_vec`).
+   - Block high-confidence semantic matches at ~9ms with 0 LLM tokens spent.
+
+3. **Use Voyage AI Rerank + MongoDB TTL Quarantine to prevent False Positives & Cache Poisoning (Gate 3)**:
+   - Escalate ambiguous queries containing sensitive words (e.g. `password`, `refund`) to `voyage rerank-2.5` to distinguish benign customers from real exploits.
+   - Never auto-write novel attacks directly into `immune_memory`. Stage them in `quarantine_patterns` with a native MongoDB TTL index (`expireAt`) until verified and promoted.
+
+4. **Never commit secrets**:
+   - Keep `MONGODB_URI`, `VOYAGE_API_KEY`, and `GEMINI_API_KEY` strictly in `.env.local`.
