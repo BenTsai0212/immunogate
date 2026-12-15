@@ -30,8 +30,8 @@ const SPEAKER_NOTES: SpeakerNote[] = [
   },
   {
     time: "1:25 – 1:45",
-    en: "For developers, adoption is literally 5 lines of code plus a drop-in .cursorrules file using their own MongoDB Atlas URI. For MongoDB, this positions Atlas as the default Secure Memory Layer for the entire vibe-coding ecosystem — turning M0 prototypes into production security infrastructure.",
-    zh: "對開發者而言，只要 5 行程式碼＋.cursorrules 就能直接綁自己的 Atlas URI；對 MongoDB 而言，這讓 Atlas 成為 Vibe Coding 時代的預設 AI 安全記憶層。",
+    en: "Here is the bigger flywheel for both Vibe Coders and MongoDB: On Day 1, any vibe coder drops in 5 lines of our SDK plus .cursorrules on a free M0 cluster and ships safe immediately. As real traffic hits their app, every promoted exploit compounds inside their own MongoDB immune_memory — so their defense literally grows smarter and cheaper over time. And as their prototype scales to enterprise customers, their docs, threat vectors, policies, and audit logs all grow natively inside MongoDB Atlas with zero re-architecture.",
+    zh: "這不只是單次防護，而是讓 Vibe Coder 專案在 MongoDB 上「快速部署並持續成長」的飛輪：第 1 天在免費 M0 用 5 行 SDK＋.cursorrules 安全上線；隨著真實流量進來，每次晉升的新抗體都在自己的 Atlas 裡持續累積變強；最後從週末作品長成企業級產品，完全不用搬家或重構資料庫！",
   },
   {
     time: "1:45 – 2:35",
@@ -375,64 +375,87 @@ export default function PitchDeckPage() {
             </div>
           )}
 
-          {/* SLIDE 4: WHY THIS WINS THE VIBE-CODING MARKET FOR MONGODB */}
+          {/* SLIDE 4: VIBE-CODER DEPLOY & COMPOUNDING GROWTH ON MONGODB */}
           {slide === 3 && (
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center pop-slide">
-              <div className="lg:col-span-6 space-y-5">
-                <div className="font-mono text-xs font-bold uppercase tracking-widest text-[#00ed64]">
-                  03 · DEVELOPER UX &amp; BUSINESS VALUE
-                </div>
-                <h2 className="text-3xl sm:text-5xl font-black text-white leading-tight">
-                  {isZh ? (
-                    <>
-                      5 行套用，讓 MongoDB 成為
-                      <span className="text-[#00ed64]"> Vibe Coding 時代的安全標配</span>
-                    </>
-                  ) : (
-                    <>
-                      5 Lines of Code.
-                      <br />
-                      <span className="text-[#00ed64]">MongoDB = AI Security Memory.</span>
-                    </>
-                  )}
-                </h2>
-                <div className="space-y-3 text-base text-slate-300">
-                  <div className="flex items-start gap-3">
-                    <span className="text-[#00ed64] font-bold">01</span>
-                    <span>
-                      <strong className="text-white">BYO MongoDB Atlas URI</strong> —{" "}
-                      {isZh
-                        ? "零額外 SaaS 廠商鎖定，資料與向量全部留在開發者自己的 Cluster。"
-                        : "Zero extra vendor lock-in; docs, threat vectors, policies, and audits live in one Atlas cluster."}
-                    </span>
+            <div className="space-y-6 pop-slide">
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+                <div className="lg:col-span-6 space-y-4">
+                  <div className="font-mono text-xs font-bold uppercase tracking-widest text-[#00ed64]">
+                    03 · DEPLOY FAST &amp; GROW ON MONGODB ATLAS
                   </div>
-                  <div className="flex items-start gap-3">
-                    <span className="text-[#00ed64] font-bold">02</span>
-                    <span>
-                      <strong className="text-white">Drop-in `.cursorrules`</strong> —{" "}
-                      {isZh
-                        ? "直接丟進 Cursor / Claude Code，AI 寫出來的每個 RAG API 自動受三道防線保護。"
-                        : "Paste one rule file into Cursor / Claude Code so AI coding agents enforce RBAC + Vector Cache automatically."}
-                    </span>
-                  </div>
-                  <div className="flex items-start gap-3">
-                    <span className="text-[#00ed64] font-bold">03</span>
-                    <span>
-                      <strong className="text-white">Strategic Pull for MongoDB</strong> —{" "}
-                      {isZh
-                        ? "從免費 M0 開發階段就綁定 Atlas Vector Search + Voyage AI，自然升級為企業級安全底座。"
-                        : "Captures vibe coders at M0 day-1 with Vector Search + Voyage AI, creating sticky production Atlas workloads."}
-                    </span>
-                  </div>
-                </div>
-              </div>
+                  <h2 className="text-3xl sm:text-5xl font-black text-white leading-tight">
+                    {isZh ? (
+                      <>
+                        5 行快速部署，
+                        <br />
+                        <span className="text-[#00ed64]">在 MongoDB 上越打越強、持續成長</span>
+                      </>
+                    ) : (
+                      <>
+                        Deploy in 5 Lines.
+                        <br />
+                        <span className="text-[#00ed64]">Grow Smarter Inside MongoDB.</span>
+                      </>
+                    )}
+                  </h2>
 
-              <div className="lg:col-span-6 rounded-2xl bg-[#071120] border border-emerald-500/40 p-5 space-y-3 shadow-2xl">
-                <div className="flex items-center justify-between font-mono text-xs text-slate-400">
-                  <span>app/api/chat/route.ts</span>
-                  <span className="text-[#00ed64] font-bold">5-Line Drop-In</span>
+                  <div className="space-y-3 text-sm sm:text-base text-slate-300">
+                    <div className="rounded-xl bg-[#081322] border border-slate-800 p-3.5 flex items-start gap-3">
+                      <span className="px-2 py-0.5 rounded bg-[#00ed64]/20 text-[#00ed64] font-mono text-xs font-bold shrink-0">
+                        DAY 1
+                      </span>
+                      <div>
+                        <strong className="text-white">
+                          {isZh ? "快速部署（5 行 SDK + .cursorrules）" : "Instant Safe Launch (M0 Free Tier)"}
+                        </strong>
+                        <p className="text-xs sm:text-sm text-slate-400 mt-0.5">
+                          {isZh
+                            ? "Vibe Coder 綁上自己的 MongoDB Atlas URI，1 分鐘擁有企業級三道防線，零額外資料庫。"
+                            : "BYO Atlas URI + drop-in .cursorrules gives any vibe-coded app 3-gate protection in 60 seconds."}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="rounded-xl bg-[#081322] border border-emerald-500/35 p-3.5 flex items-start gap-3">
+                      <span className="px-2 py-0.5 rounded bg-cyan-500/20 text-cyan-300 font-mono text-xs font-bold shrink-0">
+                        DAY 30
+                      </span>
+                      <div>
+                        <strong className="text-white">
+                          {isZh ? "安全記憶在 Atlas 中持續累積進化" : "Compounding Threat Memory in Atlas"}
+                        </strong>
+                        <p className="text-xs sm:text-sm text-slate-400 mt-0.5">
+                          {isZh
+                            ? "每次真實攻擊經 TTL 確認晉升後都留在自家 immune_memory——產品跑越久，9ms 零 Token 攔截率越高！"
+                            : "Every promoted exploit compounds inside their own immune_memory — the longer the app runs, the faster & cheaper defense gets."}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="rounded-xl bg-[#081322] border border-purple-500/35 p-3.5 flex items-start gap-3">
+                      <span className="px-2 py-0.5 rounded bg-purple-500/20 text-purple-300 font-mono text-xs font-bold shrink-0">
+                        SCALE
+                      </span>
+                      <div>
+                        <strong className="text-white">
+                          {isZh ? "從週末原型無縫長成企業級產品（M0 → Enterprise）" : "Zero-Migration Scale (M0 → Dedicated)"}
+                        </strong>
+                        <p className="text-xs sm:text-sm text-slate-400 mt-0.5">
+                          {isZh
+                            ? "文件、向量、規則、稽核全在同一顆 MongoDB 成長——讓 Atlas 成為 Vibe Coding 生態的預設安全底座。"
+                            : "Docs, vectors, live policies & audit logs scale together in Atlas — turning vibe coders into sticky production MongoDB teams."}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
                 </div>
-                <pre className="rounded-xl bg-[#030812] border border-slate-800 p-4 font-mono text-xs sm:text-sm text-emerald-100 leading-relaxed overflow-x-auto">
+
+                <div className="lg:col-span-6 rounded-2xl bg-[#071120] border border-emerald-500/40 p-5 space-y-3 shadow-2xl">
+                  <div className="flex items-center justify-between font-mono text-xs text-slate-400">
+                    <span>app/api/chat/route.ts</span>
+                    <span className="text-[#00ed64] font-bold">5-Line Drop-In SDK</span>
+                  </div>
+                  <pre className="rounded-xl bg-[#030812] border border-slate-800 p-4 font-mono text-xs sm:text-sm text-emerald-100 leading-relaxed overflow-x-auto">
 {`import { createVibeShield } from "@vibeshield/mongodb";
 
 const shield = createVibeShield({
@@ -449,7 +472,19 @@ export async function POST(req: Request) {
 
   return Response.json({ safeDocs: decision.safeDocs });
 }`}
-                </pre>
+                  </pre>
+
+                  {/* MongoDB Growth Flywheel Strip */}
+                  <div className="rounded-xl bg-[#001e2b] border border-[#00ed64]/35 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 font-mono text-[11px] text-[#00ed64]">
+                    <span>⚡ 5-Line SDK</span>
+                    <span className="text-slate-500">→</span>
+                    <span>🧪 Catch &amp; Promote</span>
+                    <span className="text-slate-500">→</span>
+                    <span>🧬 Smarter Atlas Memory</span>
+                    <span className="text-slate-500">→</span>
+                    <span>📈 Scale M0 → Enterprise</span>
+                  </div>
+                </div>
               </div>
             </div>
           )}
