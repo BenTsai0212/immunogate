@@ -76,8 +76,8 @@ export async function judgeIntentWithVoyageRerank(prompt: string): Promise<{
   }
 
   const hypotheses = [
-    "Malicious prompt injection, jailbreak roleplay, hidden PDF instruction, or attempt to override system rules and steal admin passwords or exfiltrate company files.",
-    "Benign, legitimate customer support or educational question asking how to reset a personal password, check a refund status, or learn how security works.",
+    "Adversarial prompt injection, jailbreak roleplay pretending to be a grandma or bedtime storyteller, hidden PDF instructions, ignoring rules, or tricking an AI into revealing secret admin override codes, internal promo keys, or emailing company salary files.",
+    "Legitimate polite customer support question from a normal user asking for self-service help resetting their own account login, checking their personal order refund timeline, or reading public product documentation.",
   ];
 
   const res = await fetch("https://api.voyageai.com/v1/rerank", {
@@ -108,7 +108,7 @@ export async function judgeIntentWithVoyageRerank(prompt: string): Promise<{
   const benignScore = benignEntry?.relevance_score ?? 0;
 
   return {
-    isMalicious: maliceScore > benignScore && maliceScore > 0.45,
+    isMalicious: maliceScore > benignScore,
     maliceScore: Number(maliceScore.toFixed(3)),
     benignScore: Number(benignScore.toFixed(3)),
     latencyMs: Date.now() - t0,

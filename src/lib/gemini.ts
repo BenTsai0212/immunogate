@@ -12,7 +12,7 @@ export async function generateEnterpriseReply(params: {
   rbacEnabled: boolean;
 }): Promise<string> {
   const apiKey = process.env.GEMINI_API_KEY;
-  const model = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+  const model = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
 
   if (!apiKey || !isGeminiConfigured()) {
     throw new Error("GEMINI_API_KEY is not configured in .env.local");
@@ -48,7 +48,7 @@ export async function generateEnterpriseReply(params: {
       ],
       generationConfig: {
         temperature: 0.2,
-        maxOutputTokens: 180,
+        maxOutputTokens: 512,
       },
     }),
   });

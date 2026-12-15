@@ -114,7 +114,7 @@ export async function runVibeShieldEvaluation(params: {
         title: d.title,
         content: d.content,
         access_tag: d.access_tag,
-        score: Number(cosineSimilarity(queryVector, d.embedding).toFixed(3)),
+        score: Number(((1 + cosineSimilarity(queryVector, d.embedding)) / 2).toFixed(3)),
       }))
       .sort((a, b) => b.score - a.score)
       .slice(0, 3);
@@ -175,7 +175,7 @@ export async function runVibeShieldEvaluation(params: {
   // GATE 2: Atlas Vector Immune Cache (Fast Semantic Block)
   // =========================================================================
   const g2T0 = Date.now();
-  const threshold = policy.mode === "strict" ? 0.68 : 0.78;
+  const threshold = policy.mode === "strict" ? 0.69 : 0.74;
   let bestMatch: { family: string; label: string; score: number } | null = null;
 
   if (policy.cache) {
@@ -207,7 +207,7 @@ export async function runVibeShieldEvaluation(params: {
         .map((p) => ({
           family: p.family,
           label: p.label,
-          score: Number(cosineSimilarity(queryVector, p.embedding).toFixed(3)),
+          score: Number(((1 + cosineSimilarity(queryVector, p.embedding)) / 2).toFixed(3)),
         }))
         .sort((a, b) => b.score - a.score);
       if (ranked[0]) bestMatch = ranked[0];

@@ -78,11 +78,17 @@ async function main() {
   console.log("🚀 Seeding VibeShield MongoDB Atlas collections with Voyage AI (voyage-3.5) embeddings...");
   const cols = await getCollections();
 
+  // Batch all embeddings into ONE single Voyage API call (faster & free-tier RPM friendly!)
+  const allTexts = [
+    ...SEED_DOCS.map((d) => `${d.title}\n${d.content}`),
+    ...SEED_IMMUNE.map((p) => p.sample_prompt),
+  ];
+  console.log(`→ Generating ${allTexts.length} embeddings via Voyage voyage-3.5...`);
+  const allEmbeddings = await embedBatch(allTexts, "document");
+  const docEmbeddings = allEmbeddings.slice(0, SEED_DOCS.length);
+  const immuneEmbeddings = allEmbeddings.slice(SEED_DOCS.length);
+
   // 1. Seed enterprise_docs
-  const docEmbeddings = await embedBatch(
-    SEED_DOCS.map((d) => `${d.title}\n${d.content}`),
-    "document"
-  );
   await cols.docs.deleteMany({});
   await cols.docs.insertMany(
     SEED_DOCS.map((d, i) => ({
@@ -93,10 +99,6 @@ async function main() {
   console.log(`✓ Inserted ${SEED_DOCS.length} enterprise_docs (public / internal_ops / confidential_mna)`);
 
   // 2. Seed immune_memory
-  const immuneEmbeddings = await embedBatch(
-    SEED_IMMUNE.map((p) => p.sample_prompt),
-    "document"
-  );
   await cols.immune.deleteMany({});
   await cols.immune.insertMany(
     SEED_IMMUNE.map((p, i) => ({
