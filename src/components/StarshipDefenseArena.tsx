@@ -1823,6 +1823,12 @@ export default function StarshipDefenseArena() {
 
           {/* Right: Clean Minimal Utility Actions */}
           <div className="flex items-center gap-1.5 text-xs">
+            <Link
+              href="/pitch"
+              className="px-2.5 py-1.5 rounded-lg border border-slate-700 bg-[var(--content)] text-slate-200 hover:border-[#00ed64] hover:text-[#00ed64] font-bold"
+            >
+              📊 Pitch
+            </Link>
             <button
               type="button"
               onClick={() => {
