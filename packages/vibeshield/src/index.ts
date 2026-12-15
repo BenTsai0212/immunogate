@@ -1,9 +1,22 @@
-/**
- * VibeShield SDK — Self-healing MongoDB Atlas security layer for RAG & AI apps.
- * Core 3-gate implementation lands in Issue #2.
- */
-
 export const VIBESHIELD_VERSION = "0.1.0";
+
+export { createVibeShield, createDefaultPolicy, type VibeShieldClient } from "./shield.js";
+export {
+  OWASP_STARTER_ANTIBODIES,
+  MINIMAL_STARTER_ANTIBODIES,
+  DEFAULT_RED_TEAM_SUITE,
+  inferAttackFamily,
+} from "./antibodies.js";
+export {
+  cosineSimilarity,
+  normalizedCosine,
+  embedTexts,
+  judgePromptIntent,
+  heuristicIntentJudge,
+  resolveEmbeddingProvider,
+} from "./providers.js";
+export { withVibeShield, type VibeShieldNextContext, type WithVibeShieldOptions } from "./next.js";
+export type * from "./types.js";
 
 export interface VibeShieldInfo {
   name: string;
