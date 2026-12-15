@@ -17,10 +17,22 @@ export function isMongoConfigured(): boolean {
   return Boolean(uri && uri.startsWith("mongodb") && !uri.includes("<user>"));
 }
 
+function isCloudflareWorkersRuntime(): boolean {
+  return typeof navigator !== "undefined" && navigator.userAgent === "Cloudflare-Workers";
+}
+
 export async function getMongoClient(): Promise<MongoClient> {
   const uri = process.env.MONGODB_URI;
   if (!uri || !isMongoConfigured()) {
     throw new Error("MONGODB_URI is not configured in .env.local");
+  }
+  // Cloudflare Workers isolates forbid reusing TCP sockets across separate HTTP requests
+  if (isCloudflareWorkersRuntime()) {
+    const client = new MongoClient(uri, {
+      maxPoolSize: 2,
+      serverSelectionTimeoutMS: 5000,
+    });
+    return client.connect();
   }
   if (!global._mongoClientPromise) {
     const client = new MongoClient(uri, {

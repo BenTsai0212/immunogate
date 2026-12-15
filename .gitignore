@@ -17,3 +17,6 @@ build/
 .DS_Store
 *.log
 npm-debug.log*
+/dist/
+.vinext/
+.cloudflare/

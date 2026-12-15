@@ -50,9 +50,30 @@ In **MongoDB Atlas UI → Atlas Search → Create Search Index → JSON Editor**
 
 ### 5. Run Locally
 ```bash
-npm run dev
+npm run dev          # Standard Next.js dev (http://localhost:3000)
+# OR
+npm run dev:vinext   # Cloudflare Workers local emulator via vinext (http://localhost:3001)
 ```
 Open `http://localhost:3000` for the **Starship X-Ray Command Grid**, and `http://localhost:3000/raid` for the **Mobile Audience Live Raid** page!
+
+---
+
+## ☁️ Deploy to Cloudflare Workers (`vinext` + `cf`)
+
+This project is pre-configured with [`cloudflare.config.ts`](./cloudflare.config.ts) and [`vite.config.ts`](./vite.config.ts) using Cloudflare's official **`vinext`** toolchain:
+
+```bash
+# 1. Sign in to Cloudflare once
+npx cf auth login
+
+# 2. Build & deploy to Cloudflare Workers (e.g. https://vibeshield.<your-subdomain>.workers.dev)
+npm run deploy:vinext
+
+# 3. Upload your .env.local secrets to the deployed Worker
+npx wrangler secret put MONGODB_URI --name vibeshield
+npx wrangler secret put VOYAGE_API_KEY --name vibeshield
+npx wrangler secret put GEMINI_API_KEY --name vibeshield
+```
 
 ---
 
