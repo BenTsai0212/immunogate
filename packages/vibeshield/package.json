@@ -1,0 +1,53 @@
+{
+  "name": "vibeshield",
+  "version": "0.1.0",
+  "description": "5-line, self-healing MongoDB Atlas security layer for vibe-coded RAG & AI apps (RBAC pre-filtering, semantic immune memory, native TTL quarantine).",
+  "keywords": [
+    "mongodb",
+    "atlas",
+    "vector-search",
+    "voyage-ai",
+    "ai-security",
+    "guardrails",
+    "prompt-injection",
+    "rag",
+    "llm-security",
+    "vibe-coding"
+  ],
+  "license": "MIT",
+  "author": "Benjamin Tsai <https://github.com/BenTsai0212>",
+  "homepage": "https://vibeshield-eight.vercel.app",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/BenTsai0212/vibeshield.git",
+    "directory": "packages/vibeshield"
+  },
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "bin": {
+    "vibeshield": "./dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "npm run build && node --test dist/**/*.test.js"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.7",
+    "mongodb": "^6.15.0"
+  }
+}

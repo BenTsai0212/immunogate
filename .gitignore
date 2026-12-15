@@ -1,22 +1,29 @@
-# Dependencies
-node_modules/
-.pnp
+# dependencies
+/node_modules
+/.pnp
 .pnp.*
+.yarn/*
 
-# Next.js
-.next/
-out/
-build/
+# testing
+/coverage
 
-# Environment variables (NEVER commit secrets!)
-.env
-.env.local
-.env.*.local
+# next.js
+/.next/
+/out/
 
-# OS & Logs
-.DS_Store
-*.log
-npm-debug.log*
+# production & sdk build
+/build
 /dist/
-.vinext/
-.cloudflare/
+packages/*/dist/
+
+# misc
+.DS_Store
+*.pem
+npm-debug.log*
+
+# vercel & local env
+.vercel
+.env*
+!.env.example
+
+*.tsbuildinfo

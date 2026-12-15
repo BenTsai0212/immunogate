@@ -1,43 +1,39 @@
 {
-  "name": "vibeshield",
+  "name": "vibeshield-monorepo",
   "version": "0.1.0",
   "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*"
+  ],
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build:sdk": "npm run build --workspace=vibeshield",
+    "build": "npm run build:sdk && next build",
     "start": "next start",
     "lint": "next lint",
-    "seed": "tsx scripts/seed.ts",
-    "dev:vinext": "vite dev --port 3001",
-    "build:vinext": "vite build",
-    "start:vinext": "vite preview",
-    "deploy:vinext": "vinext-cloudflare deploy"
+    "typecheck": "npm run build:sdk && tsc --noEmit && npm run typecheck --workspace=vibeshield",
+    "test:sdk": "npm run test --workspace=vibeshield",
+    "test": "npm run test:sdk",
+    "seed": "tsx scripts/seed.ts"
   },
   "dependencies": {
     "@types/qrcode": "^1.5.6",
-    "@vinext/cloudflare": "^1.5.1",
     "mongodb": "^6.15.0",
     "next": "^15.3.0",
     "qrcode": "^1.5.4",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
-    "react-server-dom-webpack": "^19.3.1",
-    "vinext": "^1.4.9"
+    "vibeshield": "*"
   },
   "devDependencies": {
-    "@cloudflare/vite-plugin": "^2.0.3",
     "@tailwindcss/postcss": "^4.1.0",
     "@types/node": "^22.0.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
-    "@vitejs/plugin-react": "^6.3.1",
-    "@vitejs/plugin-rsc": "^0.5.41",
-    "cf": "^1.1.0",
     "dotenv": "^16.4.7",
     "tailwindcss": "^4.1.0",
     "tsx": "^4.19.3",
-    "typescript": "^5.8.0",
-    "vite": "^8.4.4"
-  },
-  "type": "module"
+    "typescript": "^5.8.0"
+  }
 }
