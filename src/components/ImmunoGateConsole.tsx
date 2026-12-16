@@ -9,13 +9,11 @@ import type {
   GuardrailPolicy,
   ScenarioKind,
   ShieldMode,
-  UserRole,
-} from "@/lib/types";
-import type {
   StudioAntibodyItem,
   StudioAuditReport,
   StudioQuarantineItem,
-} from "./StudioControlPanel";
+  UserRole,
+} from "@/lib/types";
 
 type Lang = "en" | "zh";
 type TopTab = "playground" | "redteam" | "atlas";

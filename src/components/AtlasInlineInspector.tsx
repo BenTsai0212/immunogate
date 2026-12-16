@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import type { AtlasCollectionKey } from "./AtlasExplorerModal";
+import type { AtlasCollectionKey } from "@/lib/types";
 
 interface CollectionBucket {
   count: number;
