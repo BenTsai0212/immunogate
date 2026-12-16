@@ -9,11 +9,7 @@
 > **A 5-line, BYO-MongoDB Atlas security middleware, interactive CLI, and continuous Red-Team Studio for TypeScript / Next.js RAG & AI apps.**  
 > *Originally built as VibeShield at Buildathon London by MongoDB & HYPE (`v0.1.0-buildathon`) — rebuilt and open-sourced as **ImmunoGate** for the MongoDB Atlas × TypeScript ecosystem.*
 
-<p align="center">
-  <a href="https://immunogate.vercel.app">
-    <img src="./docs/assets/playground-starship-radar.png" alt="ImmunoGate Live Starship Intercept Radar Playground on MongoDB Atlas" width="100%" />
-  </a>
-</p>
+https://github.com/user-attachments/assets/fddcab91-daae-46f0-ba46-42313a8d7ad1
 
 ---
 
@@ -117,6 +113,12 @@ Want to try ImmunoGate without installing anything first?
 - **Starship X-Ray Playground**: https://immunogate.vercel.app
 - **OWASP 7-Case Red-Team Audit**: https://immunogate.vercel.app/?tab=redteam
 - **Atlas Memory & SDK Inspector**: https://immunogate.vercel.app/?tab=atlas
+
+<p align="center">
+  <a href="https://immunogate.vercel.app">
+    <img src="./docs/assets/playground-starship-radar.png" alt="ImmunoGate Live Starship Intercept Radar Playground on MongoDB Atlas" width="100%" />
+  </a>
+</p>
 
 <p align="center">
   <a href="https://immunogate.vercel.app/?tab=redteam">
