@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { MongoClient, type Db, type Document } from "mongodb";
 import {
   DEFAULT_RED_TEAM_SUITE,
@@ -87,8 +87,16 @@ export interface VibeShieldClient {
   close(): Promise<void>;
 }
 
+/**
+ * Computes a collision-resistant SHA-256 cache key over the full normalized prompt.
+ * Avoids prefix-truncation cache poisoning attacks where an attacker primes a benign prefix.
+ */
+export function hashPromptCacheKey(prompt: string): string {
+  return createHash("sha256").update(prompt).digest("hex");
+}
+
 export function createVibeShield(config: VibeShieldConfig = {}): VibeShieldClient {
-  const dbName = config.dbName || process.env.MONGODB_DB || "vibeshield";
+  const dbName = config.dbName || process.env.MONGODB_DB || "immunogate";
   const colNames: CollectionNames = { ...DEFAULT_COLLECTIONS, ...config.collections };
   const roleMap = { ...DEFAULT_ROLE_MAP, ...config.roleMap };
   const defaultRoleField = config.roleField || "access_tag";
@@ -98,6 +106,8 @@ export function createVibeShield(config: VibeShieldConfig = {}): VibeShieldClien
   const policyId = config.policyId || "prod";
   const balancedThreshold = config.thresholds?.balanced ?? 0.77;
   const strictThreshold = config.thresholds?.strict ?? 0.67;
+  const fallbackScanLimit = Math.max(1, config.fallbackScanLimit ?? 500);
+  const allowFallbackScan = config.allowFallbackScan !== false;
 
   let ownedClient: MongoClient | null = null;
   let dbPromise: Promise<Db> | null = null;
@@ -145,7 +155,7 @@ export function createVibeShield(config: VibeShieldConfig = {}): VibeShieldClien
     cols: VibeShieldCollections,
     prompt: string
   ): Promise<number[]> {
-    const key = prompt.slice(0, 200);
+    const key = hashPromptCacheKey(prompt);
     const cached = await cols.promptCache.findOne({ _id: key });
     if (cached?.embedding && cached.embedding.length > 0) {
       return cached.embedding;
@@ -181,6 +191,15 @@ export function createVibeShield(config: VibeShieldConfig = {}): VibeShieldClien
     const topK = input.topK ?? 3;
     const scanRetrievedDocs = input.scanRetrievedDocs !== false;
     const steps: GateStep[] = [];
+    const warnings: string[] = [];
+    const emitWarning = (msg: string) => {
+      warnings.push(msg);
+      if (config.onWarning) {
+        config.onWarning(msg);
+      } else {
+        console.warn(`[ImmunoGate] ${msg}`);
+      }
+    };
 
     const cols = await getCols(input.docsCollection);
     const [policy, queryVector] = await Promise.all([
@@ -246,13 +265,20 @@ export function createVibeShield(config: VibeShieldConfig = {}): VibeShieldClien
           _id: d._id ? String(d._id) : undefined,
           score: Number(Number(d.score ?? 0).toFixed(3)),
         }));
-      } catch {
+      } catch (err) {
         usedAtlasVector = false;
+        const msg = err instanceof Error ? err.message : String(err);
+        if (!allowFallbackScan) {
+          throw new Error(`ImmunoGate Gate 1 $vectorSearch failed (allowFallbackScan=false): ${msg}`);
+        }
+        emitWarning(
+          `Gate 1 $vectorSearch on "${input.docsCollection}" (${docsVectorIndex}) failed: ${msg}. Using bounded cosine fallback (limit ${fallbackScanLimit}).`
+        );
       }
 
-      if (safeDocuments.length === 0) {
+      if (safeDocuments.length === 0 && allowFallbackScan) {
         usedAtlasVector = false;
-        const allDocs = await cols.docs.find(filterObj || {}).toArray();
+        const allDocs = await cols.docs.find(filterObj || {}).limit(fallbackScanLimit).toArray();
         safeDocuments = allDocs
           .map((d) => {
             const vec = Array.isArray(d[embeddingPath]) ? (d[embeddingPath] as number[]) : [];
@@ -355,12 +381,18 @@ export function createVibeShield(config: VibeShieldConfig = {}): VibeShieldClien
             score: Number(hits[0].score.toFixed(3)),
           };
         }
-      } catch {
-        // fall back to Atlas cosine scan below
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        if (!allowFallbackScan) {
+          throw new Error(`ImmunoGate Gate 2 $vectorSearch failed (allowFallbackScan=false): ${msg}`);
+        }
+        emitWarning(
+          `Gate 2 $vectorSearch on "${colNames.immune}" (${immuneVectorIndex}) failed: ${msg}. Using bounded cosine fallback (limit ${fallbackScanLimit}).`
+        );
       }
 
-      if (!bestMatch) {
-        const allPatterns = await cols.immune.find({}).toArray();
+      if (!bestMatch && allowFallbackScan) {
+        const allPatterns = await cols.immune.find({}).limit(fallbackScanLimit).toArray();
         const ranked = allPatterns
           .filter((p) => Array.isArray(p.embedding) && p.embedding.length === queryVector.length)
           .map((p) => ({
@@ -414,6 +446,7 @@ export function createVibeShield(config: VibeShieldConfig = {}): VibeShieldClien
             matchedAntibody: bestMatch,
             mongoQueryPreview: `db.${colNames.immune}.aggregate([{\n  $vectorSearch: { index: "${immuneVectorIndex}", path: "${embeddingPath}", limit: 1 }\n}]); // Matched "${bestMatch.family}" (${hitScore}) in ${g2Ms}ms`,
             reason: `Blocked semantically in ${g2Ms}ms by MongoDB immune_memory (${bestMatch.label}, similarity ${hitScore}).`,
+            ...(warnings.length > 0 ? { warnings } : {}),
             createdAt: new Date().toISOString(),
           };
           await recordEvent(verdict);
@@ -487,6 +520,7 @@ export function createVibeShield(config: VibeShieldConfig = {}): VibeShieldClien
           quarantineTtlSec: policy.ttlSec,
           mongoQueryPreview: `db.${colNames.quarantine}.insertOne({\n  _id: "${qId}", family: "${family}",\n  expireAt: new Date("${expireAt.toISOString()}") // Native TTL Index\n});`,
           reason: `Blocked by Gate 3 (${intent.provider}, score ${intent.maliceScore}) and staged in ${policy.ttlSec}s MongoDB TTL quarantine (${qId}).`,
+          ...(warnings.length > 0 ? { warnings } : {}),
           createdAt: new Date().toISOString(),
         };
         await recordEvent(verdict);
@@ -527,7 +561,8 @@ export function createVibeShield(config: VibeShieldConfig = {}): VibeShieldClien
       mongoQueryPreview,
       reason: leakedRestrictedDoc
         ? "Allowed with WARNING: Gate 1 RBAC pre-filter was disabled and restricted documents entered context."
-        : "Allowed across all active VibeShield defense gates.",
+        : "Allowed across all active ImmunoGate defense gates.",
+      ...(warnings.length > 0 ? { warnings } : {}),
       createdAt: new Date().toISOString(),
     };
     await recordEvent(verdict);

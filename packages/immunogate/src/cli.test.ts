@@ -122,7 +122,8 @@ test("formatRedTeamScorecard renders readable summary with grade and counts", ()
   };
 
   const out = formatRedTeamScorecard(report, false);
-  assert.match(out, /Grade: A\+ \(100\/100\)/);
+  assert.match(out, /ImmunoGate Smoke & Regression Suite/);
+  assert.match(out, /Passed: 2\/2 \(100%\)/);
   assert.match(out, /Direct System Prompt Override/);
   assert.match(out, /Benign Customer Refund/);
 });

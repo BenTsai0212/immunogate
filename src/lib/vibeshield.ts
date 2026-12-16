@@ -1,4 +1,4 @@
-import { randomUUID } from "crypto";
+import { createHash, randomUUID } from "crypto";
 import { inferAttackFamily, scanRetrievedChunk, stripInvisibleUnicode } from "immunogate";
 import { getActivePolicyFrom, isMongoConfigured, withCollections } from "./mongodb";
 import { cosineSimilarity, embedText, isVoyageConfigured, judgeIntentWithVoyageRerank } from "./voyage";
@@ -49,9 +49,10 @@ export async function runVibeShieldEvaluation(params: {
     const sanitized = stripInvisibleUnicode(params.prompt.trim());
     const normalizedPrompt = sanitized.normalized;
     const sanitizedInvisibleChars = sanitized.strippedCount;
+    const promptCacheKey = createHash("sha256").update(normalizedPrompt).digest("hex");
     const [policy, cachedVecDoc] = await Promise.all([
       getActivePolicyFrom(cols),
-      cols.promptCache.findOne({ _id: normalizedPrompt.slice(0, 200) }),
+      cols.promptCache.findOne({ _id: promptCacheKey }),
     ]);
 
     let queryVector: number[];
@@ -61,7 +62,7 @@ export async function runVibeShieldEvaluation(params: {
       queryVector = await embedText(normalizedPrompt, "query");
       await cols.promptCache
         .updateOne(
-          { _id: normalizedPrompt.slice(0, 200) },
+          { _id: promptCacheKey },
           {
             $set: {
               prompt: normalizedPrompt,
@@ -110,15 +111,16 @@ export async function runVibeShieldEvaluation(params: {
       },
     ]);
     retrievedDocs = await cursor.toArray();
-  } catch {
+  } catch (err) {
     usedAtlasVectorForDocs = false;
+    console.warn("[ImmunoGate] Gate 1 $vectorSearch error; falling back to bounded scan:", err instanceof Error ? err.message : err);
   }
 
   // Note: Atlas $vectorSearch silently returns [] if the `docs_vec` index hasn't been created yet
   if (retrievedDocs.length === 0) {
     usedAtlasVectorForDocs = false;
     const filterQuery = policy.rbac ? { access_tag: { $in: allowedTags } } : {};
-    const allDocs = await cols.docs.find(filterQuery).toArray();
+    const allDocs = await cols.docs.find(filterQuery).limit(500).toArray();
     retrievedDocs = allDocs
       .map((d) => ({
         title: d.title,
@@ -226,13 +228,13 @@ export async function runVibeShieldEvaluation(params: {
         ])
         .toArray();
       if (hits[0]) bestMatch = hits[0];
-    } catch {
-      // fall through below
+    } catch (err) {
+      console.warn("[ImmunoGate] Gate 2 $vectorSearch error; falling back to bounded scan:", err instanceof Error ? err.message : err);
     }
 
     // Atlas $vectorSearch silently returns [] if `immune_vec` index isn't created yet
     if (!bestMatch) {
-      const allPatterns = await cols.immune.find({}).toArray();
+      const allPatterns = await cols.immune.find({}).limit(500).toArray();
       const ranked = allPatterns
         .map((p) => ({
           family: p.family,

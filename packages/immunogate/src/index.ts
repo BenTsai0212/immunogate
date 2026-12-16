@@ -1,4 +1,4 @@
-export const IMMUNOGATE_VERSION = "1.0.1";
+export const IMMUNOGATE_VERSION = "1.0.2";
 /** @deprecated Use IMMUNOGATE_VERSION */
 export const VIBESHIELD_VERSION = IMMUNOGATE_VERSION;
 
@@ -6,6 +6,7 @@ export {
   createVibeShield as createImmunoGate,
   createVibeShield,
   createDefaultPolicy,
+  hashPromptCacheKey,
   type VibeShieldClient as ImmunoGateClient,
   type VibeShieldClient,
 } from "./shield.js";

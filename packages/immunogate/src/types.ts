@@ -36,6 +36,13 @@ export interface RerankConfig {
   provider?: RerankProviderName;
   apiKey?: string;
   model?: string;
+  /**
+   * Behavior when all configured external Gate 3 judges fail or are unavailable:
+   * - "heuristic" (default): fall back to offline regex heuristic
+   * - "block": strict fail-closed — quarantine the prompt when external judges fail
+   * - "allow": fail-open — allow when external judges are unreachable
+   */
+  onJudgeError?: "block" | "heuristic" | "allow";
   /** Optional custom intent judge (useful for custom classifiers or offline tests). */
   judgeFn?: (prompt: string) => Promise<IntentVerdict>;
 }
@@ -43,7 +50,7 @@ export interface RerankConfig {
 export interface VibeShieldConfig {
   /** MongoDB Atlas connection string (defaults to process.env.MONGODB_URI). */
   mongoUri?: string;
-  /** Target MongoDB database name (defaults to process.env.MONGODB_DB || "vibeshield"). */
+  /** Target MongoDB database name (defaults to process.env.MONGODB_DB || "immunogate"). */
   dbName?: string;
   /** Optional pre-connected MongoClient instance (reused; not closed by shield.close()). */
   client?: MongoClient;
@@ -72,6 +79,18 @@ export interface VibeShieldConfig {
     balanced?: number;
     strict?: number;
   };
+  /**
+   * Maximum number of documents scanned in memory if Atlas `$vectorSearch` fails or returns 0 hits
+   * (defaults to 500 to prevent unbounded memory scans / DoS on large collections).
+   */
+  fallbackScanLimit?: number;
+  /**
+   * Whether to allow bounded in-memory cosine fallback when `$vectorSearch` errors (default: true).
+   * Set to `false` in production to fail loudly on misconfigured Atlas Search indexes.
+   */
+  allowFallbackScan?: boolean;
+  /** Optional warning callback for degraded paths (e.g. `$vectorSearch` errors or fallback activation). */
+  onWarning?: (warning: string) => void;
 }
 
 export interface GuardrailPolicy {
@@ -200,6 +219,8 @@ export interface GuardVerdict {
   quarantineTtlSec?: number;
   mongoQueryPreview: string;
   reason: string;
+  /** Operational warnings emitted during evaluation (e.g. Atlas $vectorSearch errors or fail-closed triggers). */
+  warnings?: string[];
   createdAt: string;
 }
 
