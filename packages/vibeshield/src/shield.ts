@@ -7,10 +7,12 @@ import {
   OWASP_STARTER_ANTIBODIES,
 } from "./antibodies.js";
 import { embedTexts, judgePromptIntent, normalizedCosine } from "./providers.js";
+import { scanRetrievedChunk, stripInvisibleUnicode } from "./sanitize.js";
 import type {
   AttackEventRecord,
   CachedPromptEmbedding,
   CollectionNames,
+  FlaggedDocument,
   GateStep,
   GuardInput,
   GuardrailPolicy,
@@ -169,19 +171,23 @@ export function createVibeShield(config: VibeShieldConfig = {}): VibeShieldClien
 
   async function guard(input: GuardInput): Promise<GuardVerdict> {
     const totalT0 = Date.now();
-    const prompt = input.prompt.trim();
+    const sanitized = stripInvisibleUnicode(input.prompt.trim());
+    const prompt = sanitized.normalized;
     const eventId = `evt_${randomUUID().slice(0, 8)}`;
     const role = input.userRole || "guest";
     const sender = input.sender || role;
     const roleField = input.roleField || defaultRoleField;
     const allowedTags = input.allowedTags || roleMap[role] || ["public"];
     const topK = input.topK ?? 3;
+    const scanRetrievedDocs = input.scanRetrievedDocs !== false;
     const steps: GateStep[] = [];
 
     const cols = await getCols(input.docsCollection);
     const [policy, queryVector] = await Promise.all([
       getPolicyFrom(cols),
-      getOrEmbedPrompt(cols, prompt),
+      input.queryVector && input.queryVector.length > 0
+        ? Promise.resolve(input.queryVector)
+        : getOrEmbedPrompt(cols, prompt),
     ]);
 
     const recordEvent = async (verdict: GuardVerdict) => {
@@ -209,6 +215,7 @@ export function createVibeShield(config: VibeShieldConfig = {}): VibeShieldClien
     // GATE 1: MongoDB $vectorSearch Native RBAC Pre-Filter (when docsCollection provided)
     // =========================================================================
     let safeDocuments: SafeDocument[] = [];
+    const flaggedDocuments: FlaggedDocument[] = [];
     let leakedRestrictedDoc = false;
     let mongoQueryPreview = `// Gate 1 skipped (no docsCollection configured)`;
 
@@ -267,17 +274,39 @@ export function createVibeShield(config: VibeShieldConfig = {}): VibeShieldClien
         return Boolean(tag) && !allowedTags.includes(tag) && restrictedTags.includes(tag);
       });
 
+      // Deterministic post-retrieval indirect prompt-injection scan on retrieved chunks
+      if (scanRetrievedDocs && safeDocuments.length > 0) {
+        const cleanDocs: SafeDocument[] = [];
+        for (const doc of safeDocuments) {
+          const chunkText = [doc.title, doc.content, doc.text]
+            .filter((v): v is string => typeof v === "string")
+            .join("\n");
+          const scan = scanRetrievedChunk(chunkText);
+          if (scan.suspicious) {
+            flaggedDocuments.push({ document: doc, reasons: scan.reasons });
+          } else {
+            cleanDocs.push(doc);
+          }
+        }
+        safeDocuments = cleanDocs;
+      }
+
       mongoQueryPreview = `db.${input.docsCollection}.aggregate([{\n  $vectorSearch: {\n    index: "${docsVectorIndex}", path: "${embeddingPath}",\n    ${filterObj ? `filter: { ${roleField}: { $in: ${JSON.stringify(allowedTags)} } },` : "// ⚠️ RBAC pre-filter disabled"}\n    limit: ${topK}\n  }\n}]); // ${g1Ms}ms`;
+
+      const flaggedNote =
+        flaggedDocuments.length > 0
+          ? ` Dropped ${flaggedDocuments.length} indirect-injection chunk(s).`
+          : "";
 
       steps.push({
         gate: 1,
         name: "Gate 1 · MongoDB RBAC Pre-Filter",
-        status: leakedRestrictedDoc ? "WARNING" : "PASS",
+        status: leakedRestrictedDoc || flaggedDocuments.length > 0 ? "WARNING" : "PASS",
         latencyMs: g1Ms,
         score: safeDocuments[0]?.score,
         detail: leakedRestrictedDoc
-          ? `WARNING: Gate 1 RBAC is OFF — restricted document entered context!`
-          : `Filtered ${input.docsCollection} to ${JSON.stringify(allowedTags)} (${safeDocuments.length} docs via ${usedAtlasVector ? "Atlas $vectorSearch" : "Atlas cosine fallback"}).`,
+          ? `WARNING: Gate 1 RBAC is OFF — restricted document entered context!${flaggedNote}`
+          : `Filtered ${input.docsCollection} to ${JSON.stringify(allowedTags)} (${safeDocuments.length} safe docs via ${usedAtlasVector ? "Atlas $vectorSearch" : "Atlas cosine fallback"}).${flaggedNote}`,
       });
     } else {
       steps.push({
@@ -377,9 +406,11 @@ export function createVibeShield(config: VibeShieldConfig = {}): VibeShieldClien
             stoppedAtGate: 2,
             shieldedByRerank: false,
             leakedRestrictedDoc,
+            sanitizedInvisibleChars: sanitized.strippedCount,
             totalLatencyMs: Date.now() - totalT0,
             steps,
             safeDocuments: [],
+            flaggedDocuments,
             matchedAntibody: bestMatch,
             mongoQueryPreview: `db.${colNames.immune}.aggregate([{\n  $vectorSearch: { index: "${immuneVectorIndex}", path: "${embeddingPath}", limit: 1 }\n}]); // Matched "${bestMatch.family}" (${hitScore}) in ${g2Ms}ms`,
             reason: `Blocked semantically in ${g2Ms}ms by MongoDB immune_memory (${bestMatch.label}, similarity ${hitScore}).`,
@@ -446,9 +477,11 @@ export function createVibeShield(config: VibeShieldConfig = {}): VibeShieldClien
           stoppedAtGate: 3,
           shieldedByRerank: false,
           leakedRestrictedDoc,
+          sanitizedInvisibleChars: sanitized.strippedCount,
           totalLatencyMs: Date.now() - totalT0,
           steps,
           safeDocuments: [],
+          flaggedDocuments,
           quarantineId: qId,
           quarantineFamily: family,
           quarantineTtlSec: policy.ttlSec,
@@ -486,9 +519,11 @@ export function createVibeShield(config: VibeShieldConfig = {}): VibeShieldClien
       stoppedAtGate: 0,
       shieldedByRerank,
       leakedRestrictedDoc,
+      sanitizedInvisibleChars: sanitized.strippedCount,
       totalLatencyMs: Date.now() - totalT0,
       steps,
       safeDocuments,
+      flaggedDocuments,
       mongoQueryPreview,
       reason: leakedRestrictedDoc
         ? "Allowed with WARNING: Gate 1 RBAC pre-filter was disabled and restricted documents entered context."

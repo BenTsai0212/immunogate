@@ -25,11 +25,12 @@ Three failures happen constantly in production:
 
 ```mermaid
 flowchart LR
-    U["User Prompt / Role"] --> G1["Gate 1 · MongoDB RBAC<br/>$vectorSearch Pre-Filter"]
-    G1 --> G2["Gate 2 · Immune Memory<br/>9ms · 0 LLM Tokens"]
+    U["User Prompt / Role"] --> S["Unicode Sanitizer<br/>Strip Zero-Width & Tags"]
+    S --> G1["Gate 1 · MongoDB RBAC<br/>$vectorSearch Pre-Filter + Chunk Scan"]
+    G1 --> G2["Gate 2 · Immune Memory<br/>~9ms DB Lookup · 0 LLM Tokens"]
     G2 -- "Known / Paraphrased" --> B2["Blocked Instantly"]
     G2 -- "No Hit" --> G3["Gate 3 · Rerank + Native TTL<br/>Anti-False-Positive & Airlock"]
-    G3 -- "Benign Verified" --> LLM["Your LLM (Gemini / OpenAI / Claude)"]
+    G3 -- "Benign Verified" --> LLM["Your LLM (wrapUntrustedContext)"]
     G3 -- "Novel Exploit" --> TTL["quarantine_patterns<br/>MongoDB TTL Index (expireAt)"]
     TTL -- "Human Promote (1 Click)" --> G2
 ```
@@ -132,6 +133,23 @@ Want to try VibeShield without installing anything first?
 ├── atlas-indexes/               # Reference Atlas Vector Search index definitions
 └── .github/workflows/ci.yml     # Automated SDK tests, workspace typecheck & Next.js build
 ```
+
+---
+
+## 🛡️ Security Model, Benchmarks & Limitations
+
+We believe open-source security tools should be explicit about **what is deterministic** versus **what is probabilistic defense-in-depth**:
+
+- **Deterministic Controls (Hard Guarantees)**:
+  - **Gate 1 RBAC Pre-Filtering**: MongoDB Atlas `$vectorSearch` evaluates `{ [roleField]: { $in: allowedTags } }` during HNSW traversal so unauthorized documents never reach your LLM context window.
+  - **Fail-Closed Middleware**: `withVibeShield` defaults to least-privilege `"guest"` whenever `getRole` is omitted and **never** trusts client-supplied `body.role`. Always derive roles from verified server-side JWTs/sessions.
+  - **Unicode & Post-Retrieval Chunk Sanitization**: Strips zero-width / Unicode Tag ASCII-smuggling payloads (`U+E0000–U+E007F`), flags retrieved chunks containing explicit overrides / ChatML delimiters / markdown exfiltration beacons, and provides `wrapUntrustedContext()` for OWASP-recommended structural data-vs-instruction isolation.
+- **Probabilistic Defense-in-Depth**:
+  - **Gate 2 Semantic Immune Memory**: Single-digit millisecond MongoDB `$vectorSearch` lookup (~9ms DB query; ~100–450ms end-to-end when computing an uncached remote embedding) with **0 LLM tokens**. Pass an existing `queryVector` into `shield.guard({ prompt, queryVector })` to share 1 embedding call across RAG retrieval + threat lookup at **zero extra embedding cost**.
+  - **Gate 3 Rerank + Native TTL Airlock**: Prevents false positives on benign customers while staging novel attacks in `quarantine_patterns` (`expireAfterSeconds: 0`) so attackers cannot poison `immune_memory` without human promotion.
+- **Honest Limitations**:
+  - No embedding or heuristic guardrail is 100% immune to novel multi-chunk split payloads or long benign "Trojan horse" documents. Similarity thresholds (`0.77` / `0.67`) are calibrated for Voyage `voyage-3.5` and should be tuned via `thresholds` if switching embedding models.
+  - Always pair runtime guardrails with server-side authentication, least-privilege database users, and human confirmation for destructive agent tool calls.
 
 ---
 

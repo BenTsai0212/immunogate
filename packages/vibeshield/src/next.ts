@@ -17,7 +17,11 @@ export interface WithVibeShieldOptions<TBody = Record<string, unknown>> {
   roleField?: string;
   /** Extract the user's prompt from the parsed JSON request body. Defaults to body.prompt || body.message || last user message. */
   extractPrompt?: (body: TBody, req: Request) => string;
-  /** Resolve the caller's role from the request/body (e.g. session role). Defaults to body.role || "guest". */
+  /**
+   * Resolve the caller's role from a verified server-side session / JWT (e.g. Clerk, Auth.js).
+   * SECURITY: When omitted, VibeShield fails closed to `"guest"` (least privilege) and NEVER
+   * trusts client-supplied `body.role` to prevent privilege-escalation parameter tampering.
+   */
   getRole?: (req: Request, body: TBody) => Promise<string> | string;
   /** Optional custom response when VibeShield blocks a request (defaults to HTTP 403 JSON). */
   onBlocked?: (verdict: GuardVerdict, req: Request) => Promise<Response> | Response;
@@ -74,11 +78,8 @@ export function withVibeShield<TBody = Record<string, unknown>>(
       return Response.json({ error: "Request must include a non-empty prompt or message" }, { status: 400 });
     }
 
-    const userRole = options.getRole
-      ? await options.getRole(req, body)
-      : typeof (body as Record<string, unknown>)?.role === "string"
-        ? String((body as Record<string, unknown>).role)
-        : "guest";
+    // Fail closed to least-privilege "guest" when getRole is not provided — never trust client body.role!
+    const userRole = options.getRole ? await options.getRole(req, body) : "guest";
 
     const verdict = await options.shield.guard({
       prompt,

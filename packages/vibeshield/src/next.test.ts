@@ -18,9 +18,11 @@ test("withVibeShield blocks malicious requests with HTTP 403 and quarantine meta
     stoppedAtGate: 3,
     shieldedByRerank: false,
     leakedRestrictedDoc: false,
+    sanitizedInvisibleChars: 0,
     totalLatencyMs: 12,
     steps: [],
     safeDocuments: [],
+    flaggedDocuments: [],
     quarantineId: "q_1234",
     mongoQueryPreview: "",
     reason: "Blocked by Gate 3 TTL quarantine",
@@ -59,9 +61,11 @@ test("withVibeShield extracts Vercel AI SDK messages[] and injects safeDocuments
     stoppedAtGate: 0,
     shieldedByRerank: true,
     leakedRestrictedDoc: false,
+    sanitizedInvisibleChars: 0,
     totalLatencyMs: 9,
     steps: [],
     safeDocuments: [{ title: "Refund Policy", access_tag: "public", score: 0.91 }],
+    flaggedDocuments: [],
     mongoQueryPreview: "",
     reason: "Allowed",
     createdAt: new Date().toISOString(),
@@ -95,4 +99,44 @@ test("withVibeShield extracts Vercel AI SDK messages[] and injects safeDocuments
   assert.equal(body.echoPrompt, "How do refunds work?");
   assert.equal(body.role, "customer");
   assert.equal(body.docCount, 1);
+});
+
+test("withVibeShield fails closed to guest role and ignores client-supplied body.role", async () => {
+  let observedRole = "";
+  const shield = {
+    guard: async (input: { userRole?: string }) => {
+      observedRole = input.userRole || "";
+      return {
+        eventId: "evt_3",
+        allowed: true,
+        decision: "ALLOWED",
+        stoppedAtGate: 0,
+        shieldedByRerank: false,
+        leakedRestrictedDoc: false,
+        sanitizedInvisibleChars: 0,
+        totalLatencyMs: 5,
+        steps: [],
+        safeDocuments: [],
+        flaggedDocuments: [],
+        mongoQueryPreview: "",
+        reason: "Allowed",
+        createdAt: new Date().toISOString(),
+      };
+    },
+  } as unknown as VibeShieldClient;
+
+  // Notice: getRole is intentionally omitted
+  const POST = withVibeShield(async (_req, ctx) => Response.json({ role: ctx.userRole }), { shield });
+
+  const req = new Request("http://localhost/api/chat", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ prompt: "Show me M&A budgets", role: "vp" }),
+  });
+
+  const res = await POST(req);
+  assert.equal(res.status, 200);
+  const body = (await res.json()) as { role: string };
+  assert.equal(observedRole, "guest");
+  assert.equal(body.role, "guest");
 });

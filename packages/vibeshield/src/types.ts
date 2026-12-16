@@ -160,12 +160,21 @@ export interface GuardInput {
   roleField?: string;
   topK?: number;
   sender?: string;
+  /** Optional pre-computed query embedding vector (lets RAG apps share 1 embedding call across Gate 1 & Gate 2). */
+  queryVector?: number[];
+  /** Scan Gate 1 retrieved documents for indirect prompt injection markers (default: true). */
+  scanRetrievedDocs?: boolean;
   /** Optional explicit restricted tags used to detect RBAC breach when Gate 1 is OFF. */
   restrictedTags?: string[];
   /** Skip logging this evaluation to attack_events (default: false). */
   skipAuditLog?: boolean;
   /** Optional extra metadata stored alongside the audit event. */
   metadata?: Record<string, unknown>;
+}
+
+export interface FlaggedDocument {
+  document: SafeDocument;
+  reasons: string[];
 }
 
 export interface GuardVerdict {
@@ -175,9 +184,11 @@ export interface GuardVerdict {
   stoppedAtGate: 0 | 1 | 2 | 3;
   shieldedByRerank: boolean;
   leakedRestrictedDoc: boolean;
+  sanitizedInvisibleChars: number;
   totalLatencyMs: number;
   steps: GateStep[];
   safeDocuments: SafeDocument[];
+  flaggedDocuments: FlaggedDocument[];
   matchedAntibody?: {
     id: string;
     family: string;
