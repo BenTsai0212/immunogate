@@ -1,11 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createImmunoGate } from "immunogate";
 import { getMongoClient, isMongoConfigured } from "@/lib/mongodb";
+import { enforceRateLimit } from "@/lib/rateLimit";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 export async function POST(req: NextRequest) {
+  const limited = enforceRateLimit(req, { route: "quarantine_dismiss", limit: 20, windowMs: 60_000 });
+  if (limited) return limited;
+
   if (!isMongoConfigured()) {
     return NextResponse.json({ error: "MONGODB_URI is not configured" }, { status: 503 });
   }

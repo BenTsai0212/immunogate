@@ -5,6 +5,7 @@ import {
   isMongoConfigured,
   withCollections,
 } from "@/lib/mongodb";
+import { enforceRateLimit } from "@/lib/rateLimit";
 import type { GuardrailPolicy, ShieldMode } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -19,6 +20,9 @@ interface PolicyPatchBody {
 }
 
 export async function POST(req: NextRequest) {
+  const limited = enforceRateLimit(req, { route: "policy", limit: 20, windowMs: 60_000 });
+  if (limited) return limited;
+
   try {
     const body = (await req.json()) as PolicyPatchBody;
 

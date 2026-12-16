@@ -8,6 +8,7 @@ import {
 import { isVoyageConfigured } from "@/lib/voyage";
 import { isGeminiConfigured } from "@/lib/gemini";
 import { isFullLiveMode } from "@/lib/vibeshield";
+import { getSandboxQuotaSnapshot } from "@/lib/quotaGuard";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -44,7 +45,7 @@ export async function GET(req: NextRequest) {
       }
 
       const now = Date.now();
-      const [policy, immuneDocs, quarantineDocs, recentEvents] = await Promise.all([
+      const [policy, immuneDocs, quarantineDocs, recentEvents, quota] = await Promise.all([
         getActivePolicyFrom(cols),
         cols.immune
           .find({}, { projection: { embedding: 0 } })
@@ -57,6 +58,7 @@ export async function GET(req: NextRequest) {
           .limit(10)
           .toArray(),
         cols.events.find({}).sort({ createdAt: -1 }).limit(20).toArray(),
+        getSandboxQuotaSnapshot(),
       ]);
 
       const quarantine = quarantineDocs.map((q) => ({
@@ -76,6 +78,7 @@ export async function GET(req: NextRequest) {
         antibodies: immuneDocs,
         quarantine,
         recentEvents,
+        quota,
       };
     });
 
