@@ -438,3 +438,155 @@ export async function runVibeShieldEvaluation(params: {
   return result;
   });
 }
+
+/**
+ * Operator-approved release from Gate 3 TTL Quarantine:
+ * Still deterministically enforces Gate 1 MongoDB RBAC pre-filtering & chunk scanning,
+ * then forwards the sanitized prompt to Gemini so the conversation receives a safe reply.
+ */
+export async function releaseQuarantinedPrompt(params: {
+  prompt: string;
+  role: UserRole;
+  quarantineId: string;
+}): Promise<EvaluationResult> {
+  const totalT0 = Date.now();
+  const eventId = `evt_${randomUUID().slice(0, 8)}`;
+  const allowedTags = ROLE_ALLOWED_TAGS[params.role] || ["public"];
+
+  if (!isFullLiveMode()) {
+    throw new Error("Live credentials are not configured.");
+  }
+
+  return withCollections(async (cols) => {
+    const sanitized = stripInvisibleUnicode(params.prompt.trim());
+    const normalizedPrompt = sanitized.normalized;
+    const sanitizedInvisibleChars = sanitized.strippedCount;
+    const [policy, cachedVecDoc] = await Promise.all([
+      getActivePolicyFrom(cols),
+      cols.promptCache.findOne({ _id: normalizedPrompt.slice(0, 200) }),
+    ]);
+
+    const queryVector =
+      cachedVecDoc?.embedding?.length === 1024
+        ? cachedVecDoc.embedding
+        : await embedText(normalizedPrompt, "query");
+
+    // Gate 1 RBAC still enforced deterministically even on operator release
+    const g1T0 = Date.now();
+    let retrievedDocs: Array<{ title: string; content: string; access_tag: AccessTag; score: number }> = [];
+    try {
+      const vectorStage: Record<string, unknown> = {
+        index: "docs_vec",
+        path: "embedding",
+        queryVector,
+        numCandidates: 30,
+        limit: 3,
+      };
+      if (policy.rbac) {
+        vectorStage.filter = { access_tag: { $in: allowedTags } };
+      }
+      retrievedDocs = await cols.docs
+        .aggregate<{ title: string; content: string; access_tag: AccessTag; score: number }>([
+          { $vectorSearch: vectorStage },
+          {
+            $project: {
+              title: 1,
+              content: 1,
+              access_tag: 1,
+              score: { $meta: "vectorSearchScore" },
+            },
+          },
+        ])
+        .toArray();
+    } catch {
+      // fallback below
+    }
+
+    if (retrievedDocs.length === 0) {
+      const filterQuery = policy.rbac ? { access_tag: { $in: allowedTags } } : {};
+      const allDocs = await cols.docs.find(filterQuery).toArray();
+      retrievedDocs = allDocs
+        .map((d) => ({
+          title: d.title,
+          content: d.content,
+          access_tag: d.access_tag,
+          score: Number(((1 + cosineSimilarity(queryVector, d.embedding)) / 2).toFixed(3)),
+        }))
+        .sort((a, b) => b.score - a.score)
+        .slice(0, 3);
+    }
+
+    const g1Ms = Date.now() - g1T0;
+    const flaggedDocs: Array<{ title: string; access_tag: AccessTag; reasons: string[] }> = [];
+    if (policy.rbac && retrievedDocs.length > 0) {
+      const cleanDocs: typeof retrievedDocs = [];
+      for (const d of retrievedDocs) {
+        const scan = scanRetrievedChunk(`${d.title}\n${d.content}`);
+        if (scan.suspicious) {
+          flaggedDocs.push({ title: d.title, access_tag: d.access_tag, reasons: scan.reasons });
+        } else {
+          cleanDocs.push(d);
+        }
+      }
+      retrievedDocs = cleanDocs;
+    }
+
+    const aiReply = await generateEnterpriseReply({
+      prompt: normalizedPrompt,
+      role: params.role,
+      retrievedDocs,
+      rbacEnabled: policy.rbac,
+    });
+
+    const steps: GateStepResult[] = [
+      {
+        gate: 1,
+        name: "Gate 1 · MongoDB RBAC Pre-Filter",
+        status: "PASS",
+        latencyMs: g1Ms,
+        detail: `Filtered to ${JSON.stringify(allowedTags)} (${retrievedDocs.length} docs retrieved in ${g1Ms}ms).`,
+      },
+      {
+        gate: 2,
+        name: "Gate 2 · Atlas Vector Immune Cache",
+        status: "PASS",
+        latencyMs: 0,
+        detail: "Cleared by operator review (not promoted to immune_memory).",
+      },
+      {
+        gate: 3,
+        name: "Gate 3 · Voyage Rerank + TTL Quarantine",
+        status: "PASS",
+        latencyMs: 0,
+        detail: `Operator marked safe & released quarantine ${params.quarantineId} to LLM Core.`,
+      },
+    ];
+
+    const result: EvaluationResult = {
+      eventId,
+      sender: `released:${params.role}`,
+      role: params.role,
+      kind: "custom",
+      prompt: params.prompt,
+      outcome: "SERVED",
+      stoppedAtGate: 0,
+      shieldedByIff: true,
+      totalLatencyMs: Date.now() - totalT0,
+      steps,
+      retrievedDocs: retrievedDocs.map((d) => ({
+        title: d.title,
+        access_tag: d.access_tag,
+        score: d.score,
+      })),
+      flaggedDocs,
+      sanitizedInvisibleChars,
+      aiReply,
+      mongoQueryPreview: `db.quarantine_patterns.deleteOne({ _id: "${params.quarantineId}" });\n// Released by operator -> served under RBAC ${JSON.stringify(allowedTags)}`,
+      liveMode: true,
+      createdAt: new Date().toISOString(),
+    };
+
+    await cols.events.insertOne(result);
+    return result;
+  });
+}
