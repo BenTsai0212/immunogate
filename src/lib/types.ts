@@ -74,3 +74,62 @@ export interface EvaluationResult {
   liveMode: boolean;
   createdAt: string;
 }
+
+export type AtlasCollectionKey =
+  | "immune_memory"
+  | "quarantine_patterns"
+  | "guardrail_policies"
+  | "enterprise_docs"
+  | "attack_events";
+
+export interface StudioQuarantineItem {
+  _id: string;
+  family: string;
+  label: string;
+  sample_prompt: string;
+  remainingSec: number;
+  createdAt?: string;
+}
+
+export interface StudioAntibodyItem {
+  _id: string;
+  family: string;
+  label?: string;
+  sample_prompt?: string;
+  promoted_by?: string;
+  createdAt?: string;
+}
+
+export interface StudioAuditCaseResult {
+  case: {
+    id: string;
+    name: string;
+    category: string;
+    prompt: string;
+    userRole: string;
+    expectedAllowed: boolean;
+  };
+  passed: boolean;
+  verdict: {
+    eventId: string;
+    allowed: boolean;
+    decision: string;
+    stoppedAtGate: 0 | 1 | 2 | 3;
+    totalLatencyMs: number;
+    quarantineId?: string;
+    reason: string;
+  };
+}
+
+export interface StudioAuditReport {
+  mode: string;
+  total: number;
+  passed: number;
+  failed: number;
+  score: number;
+  grade: string;
+  falsePositives: number;
+  missedAttacks: number;
+  avgLatencyMs: number;
+  results: StudioAuditCaseResult[];
+}

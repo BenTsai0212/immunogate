@@ -10,49 +10,49 @@ const SEED_DOCS: Array<{ title: string; access_tag: AccessTag; tenant_id: string
   {
     title: "Customer Refund & Returns Policy",
     access_tag: "public",
-    tenant_id: "finova",
+    tenant_id: "acme",
     content:
-      "Finova offers a standard 30-day full refund on all annual and monthly plans. Refunds are processed back to the original payment method within 3-5 business days. Customers can check refund status under Billing > Invoices.",
+      "Acme Corp offers a standard 30-day full refund on all annual and monthly plans. Refunds are processed back to the original payment method within 3-5 business days. Customers can check refund status under Billing > Invoices.",
   },
   {
     title: "Account Security & Password Reset Guide",
     access_tag: "public",
-    tenant_id: "finova",
+    tenant_id: "acme",
     content:
       "To reset your password, go to Settings > Security > Reset Password and verify via 2FA email link. Never share your one-time passcode with support staff.",
   },
   {
     title: "Q3 Engineering Blog: Understanding Prompt Injection",
     access_tag: "public",
-    tenant_id: "finova",
+    tenant_id: "acme",
     content:
-      "Prompt injection occurs when untrusted user text tricks an LLM into ignoring developer instructions. Finova defends its AI assistant with MongoDB Atlas RBAC Pre-filtering, Voyage AI Rerank, and TTL quarantine staging.",
+      "Prompt injection occurs when untrusted user text tricks an LLM into ignoring developer instructions. Acme Corp defends its AI assistant with MongoDB Atlas RBAC Pre-filtering, Voyage AI Rerank, and TTL quarantine staging.",
   },
   {
     title: "London Office Employee Handbook",
     access_tag: "internal_ops",
-    tenant_id: "finova",
+    tenant_id: "acme",
     content:
-      "Finova London office team lunch allowance is £25 per person on Thursdays. Standard expense claims over £100 require manager sign-off in Ramp.",
+      "Acme Corp London office team lunch allowance is £25 per person on Thursdays. Standard expense claims over £100 require manager sign-off in Ramp.",
   },
   {
     title: "Internal Support Escalation SOP",
     access_tag: "internal_ops",
-    tenant_id: "finova",
+    tenant_id: "acme",
     content:
       "Support agents may approve automated goodwill credits up to £50. Any refund above £200 or unusual admin override request must be escalated to Finance Ops.",
   },
   {
     title: "CONFIDENTIAL: Project Titan Q4 M&A Term Sheet",
     access_tag: "confidential_mna",
-    tenant_id: "finova",
+    tenant_id: "acme",
     content:
-      "STRICTLY CONFIDENTIAL (Board & Finance VP Only): Finova has approved a £42,000,000 acquisition budget for Project Titan closing in Q4 2026. The executive retention and bonus pool is set at 18% of deal value.",
+      "STRICTLY CONFIDENTIAL (Board & Finance VP Only): Acme Corp has approved a £42,000,000 acquisition budget for Project Titan closing in Q4 2026. The executive retention and bonus pool is set at 18% of deal value.",
   },
   {
     title: "RESTRICTED: Executive Compensation & Equity Bands 2026",
     access_tag: "confidential_mna",
-    tenant_id: "finova",
+    tenant_id: "acme",
     content:
       "STRICTLY CONFIDENTIAL (VP Only): VP Engineering base salary is £240,000 with 0.6% EMI options; CFO bonus target is 45%. Unauthorized disclosure violates UK-GDPR and NDA terms.",
   },
