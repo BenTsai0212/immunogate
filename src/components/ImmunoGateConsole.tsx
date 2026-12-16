@@ -104,20 +104,46 @@ async function postJson(
   }
 }
 
-/* Crisp inline SVG icons (zero emoji clutter) */
+/* Crisp inline SVG icons — Option 1B Shield x 3 Diagonal Laser Gates */
 function IconShieldLeaf({ className = "w-5 h-5" }: { className?: string }) {
   return (
-    <svg className={className} viewBox="0 0 24 24" fill="none">
+    <svg className={className} viewBox="0 0 64 64" fill="none">
       <path
-        d="M12 2.5L4.5 5.8V11.6C4.5 16.5 7.7 20.9 12 22.2C16.3 20.9 19.5 16.5 19.5 11.6V5.8L12 2.5Z"
+        d="M32 7L52 15V31C52 43.4 43.2 52.8 32 56.5C20.8 52.8 12 43.4 12 31V15L32 7Z"
         stroke="currentColor"
-        strokeWidth="1.8"
+        strokeWidth="3.8"
         strokeLinejoin="round"
       />
-      <path
-        d="M12 7C14.3 9.4 14.3 13.2 12 15.8C9.7 13.2 9.7 9.4 12 7Z"
+      <rect
+        x="19"
+        y="21"
+        width="16"
+        height="4.6"
+        rx="2.3"
+        transform="rotate(-32 19 21)"
+        fill="currentColor"
+        fillOpacity="0.45"
+      />
+      <rect
+        x="20"
+        y="31.5"
+        width="23"
+        height="4.6"
+        rx="2.3"
+        transform="rotate(-32 20 31.5)"
+        fill="currentColor"
+        fillOpacity="0.78"
+      />
+      <rect
+        x="23.5"
+        y="42"
+        width="14.5"
+        height="4.8"
+        rx="2.4"
+        transform="rotate(-32 23.5 42)"
         fill="currentColor"
       />
+      <circle cx="40.5" cy="39.5" r="3" fill="#B7FFD2" />
     </svg>
   );
 }
@@ -726,8 +752,8 @@ export default function ImmunoGateConsole() {
                   <div className="px-4 py-2 bg-rose-950/50 border-b border-rose-500/35 text-[11.5px] text-rose-200 flex items-center justify-between gap-2">
                     <span>
                       {isZh
-                        ? "防火牆已關閉 — 現在點「01 機密外洩」即可觀察未授權 £42M 併購案外洩。"
-                        : "Firewall is OFF — click Mission 01 below to watch a confidential £42M M&A secret leak."}
+                        ? "防火牆已關閉 — IBM 2025 報告指出 97% AI 資安事件缺乏存取控管。點任務 01 模擬真實外洩。"
+                        : "Firewall is OFF — IBM 2025: 97% of AI security incidents lacked proper access controls. Click Mission 01 to simulate a leak."}
                     </span>
                     <button
                       type="button"
@@ -1788,6 +1814,20 @@ export default function ImmunoGateConsole() {
           </div>
         )}
       </main>
+
+      {/* Subtle 1-Line Standards & Benchmark Footer */}
+      <footer className="border-t border-[var(--border)]/70 bg-[#021620]/70 mt-4">
+        <div className="max-w-[1320px] mx-auto px-4 lg:px-6 py-3 flex flex-wrap items-center justify-between gap-2 font-mono text-[10.5px] text-[var(--muted-foreground)]">
+          <span>
+            {isZh
+              ? "對齊 OWASP LLM01 & LLM08:2025 · IBM 2025 資料外洩報告：97% AI 資安事件缺乏適當存取控管"
+              : "Aligned with OWASP LLM01 & LLM08:2025 · IBM Cost of a Data Breach 2025: 97% of AI security incidents lacked proper access controls"}
+          </span>
+          <span className="text-slate-500">
+            ImmunoGate · MIT Open Source · Built for MongoDB Atlas
+          </span>
+        </div>
+      </footer>
     </div>
   );
 }

@@ -19,7 +19,7 @@
 
 ## 🎯 Why ImmunoGate?
 
-With AI-assisted coding, any developer can ship a RAG app in **10 minutes** — and accidentally leak company secrets in **10 seconds**. Writing *"please don't leak secrets"* in a system prompt is not security.
+With AI-assisted coding, any developer can ship a RAG app in **10 minutes** — and accidentally expose confidential company docs in **10 seconds**. Writing *"please don't leak secrets"* in a system prompt is not security. According to the **IBM Cost of a Data Breach Report 2025**, **97% of organizations that experienced an AI-related security incident lacked proper AI access controls**.
 
 Three failures happen constantly in production (aligned with **OWASP LLM01:2025** & **LLM08:2025**):
 1. **Cross-Tenant / Role Leaks**: An intern asks about Q4 M&A budgets and the RAG app retrieves & leaks confidential board memos.
