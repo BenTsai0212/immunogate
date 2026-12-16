@@ -1,6 +1,6 @@
 {
   "name": "@benjamintsai0212/vibeshield",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "publishConfig": {
     "access": "public"
   },
@@ -22,7 +22,7 @@
   "homepage": "https://vibeshield-eight.vercel.app",
   "repository": {
     "type": "git",
-    "url": "https://github.com/BenTsai0212/vibeshield.git",
+    "url": "git+https://github.com/BenTsai0212/vibeshield.git",
     "directory": "packages/vibeshield"
   },
   "type": "module",
@@ -39,7 +39,7 @@
     }
   },
   "bin": {
-    "vibeshield": "./dist/cli.js"
+    "vibeshield": "dist/cli.js"
   },
   "files": [
     "dist",
