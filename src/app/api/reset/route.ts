@@ -1,5 +1,6 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { DEFAULT_POLICY, isMongoConfigured, withCollections } from "@/lib/mongodb";
+import { enforceRateLimit } from "@/lib/rateLimit";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -9,7 +10,10 @@ export const runtime = "nodejs";
  * Restores default v1.0 policy, clears TTL quarantine, and removes
  * promoted antibodies while keeping the baseline seeded patterns intact.
  */
-export async function POST() {
+export async function POST(req: NextRequest) {
+  const limited = enforceRateLimit(req, { route: "reset", limit: 10, windowMs: 60_000 });
+  if (limited) return limited;
+
   const cleanPolicy = { ...DEFAULT_POLICY, updatedAt: new Date().toISOString() };
 
   if (!isMongoConfigured()) {

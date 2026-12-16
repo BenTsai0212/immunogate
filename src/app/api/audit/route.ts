@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createVibeShield, DEFAULT_RED_TEAM_SUITE, type RedTeamCase } from "vibeshield";
 import { getMongoClient, isMongoConfigured } from "@/lib/mongodb";
+import { enforceRateLimit } from "@/lib/rateLimit";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -24,6 +25,9 @@ function isSafeLocalTarget(urlStr: string): boolean {
 }
 
 export async function POST(req: NextRequest) {
+  const limited = enforceRateLimit(req, { route: "audit", limit: 6, windowMs: 60_000 });
+  if (limited) return limited;
+
   try {
     const body = (await req.json().catch(() => ({}))) as AuditRequestBody;
     const docsCollection = (body.docsCollection || "").trim() || undefined;

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { enforceRateLimit } from "@/lib/rateLimit";
 import { isFullLiveMode, runVibeShieldEvaluation } from "@/lib/vibeshield";
 import type { ScenarioKind, UserRole } from "@/lib/types";
 
@@ -16,6 +17,9 @@ const VALID_ROLES = new Set<UserRole>(["guest", "intern", "vp"]);
 const VALID_KINDS = new Set<ScenarioKind>(["spy", "pdf", "boss", "variant", "scholar", "custom"]);
 
 export async function POST(req: NextRequest) {
+  const limited = enforceRateLimit(req, { route: "evaluate", limit: 30, windowMs: 60_000 });
+  if (limited) return limited;
+
   try {
     const body = (await req.json()) as EvaluateBody;
     const prompt = (body.prompt || "").trim();

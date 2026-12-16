@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { randomUUID } from "crypto";
 import { isMongoConfigured, withCollections } from "@/lib/mongodb";
+import { enforceRateLimit } from "@/lib/rateLimit";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -11,6 +12,9 @@ interface PromoteBody {
 }
 
 export async function POST(req: NextRequest) {
+  const limited = enforceRateLimit(req, { route: "promote", limit: 15, windowMs: 60_000 });
+  if (limited) return limited;
+
   try {
     const body = (await req.json()) as PromoteBody;
     const quarantineId = (body.quarantineId || "").trim();

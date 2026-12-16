@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createVibeShield } from "vibeshield";
 import { getMongoClient, isMongoConfigured } from "@/lib/mongodb";
+import { enforceRateLimit } from "@/lib/rateLimit";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -30,6 +31,9 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
+  const limited = enforceRateLimit(req, { route: "antibodies", limit: 15, windowMs: 60_000 });
+  if (limited) return limited;
+
   if (!isMongoConfigured()) {
     return NextResponse.json({ error: "MONGODB_URI is not configured" }, { status: 503 });
   }
