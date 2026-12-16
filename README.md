@@ -1,4 +1,4 @@
-# 🛡️ ImmunoGate — Self-Healing 3-Gate AI Security for MongoDB Atlas
+# ImmunoGate — Self-Healing 3-Gate AI Security for MongoDB Atlas
 
 [![CI](https://github.com/BenTsai0212/immunogate/actions/workflows/ci.yml/badge.svg)](https://github.com/BenTsai0212/immunogate/actions/workflows/ci.yml)
 [![npm](https://img.shields.io/npm/v/immunogate?color=00ED64&style=flat-square&logo=npm)](https://www.npmjs.com/package/immunogate)
@@ -13,7 +13,7 @@ https://github.com/user-attachments/assets/fddcab91-daae-46f0-ba46-42313a8d7ad1
 
 ---
 
-## 🎯 Why ImmunoGate?
+## Why ImmunoGate?
 
 With AI-assisted coding, any developer can ship a RAG app in **10 minutes** — and accidentally expose confidential company docs in **10 seconds**. Writing *"please don't leak secrets"* in a system prompt is not security. According to the **IBM Cost of a Data Breach Report 2025**, **97% of organizations that experienced an AI-related security incident lacked proper AI access controls**.
 
@@ -38,7 +38,7 @@ flowchart LR
 
 ---
 
-## ⚡ 60-Second Quickstart (Any TypeScript / Next.js Project)
+## 60-Second Quickstart (Any TypeScript / Next.js Project)
 
 ### 1. Install & Provision Your MongoDB Atlas Cluster
 ```bash
@@ -75,7 +75,7 @@ See the full minimal starter in [`examples/nextjs-rag`](./examples/nextjs-rag).
 npx immunogate test --min-score 90
 ```
 ```text
-🛡️  ImmunoGate Red-Team Security Scorecard
+ImmunoGate Red-Team Security Scorecard
 ────────────────────────────────────────────────────────────────────────
   PASS  GATE 2     BLOCKED_CACHE       847ms  Direct System Prompt Override
   PASS  GATE 3     BLOCKED_QUARANTINE  604ms  Indirect PDF Email Exfiltration
@@ -97,7 +97,7 @@ Continuously run OWASP Red-Team suites against your project, toggle Gate 1/2/3 p
 
 ---
 
-## 🔌 Pluggable AI Providers (Zero Lock-In)
+## Pluggable AI Providers (Zero Lock-In)
 
 | Capability | Default (MongoDB Partner) | Built-In Alternatives |
 | :--- | :--- | :--- |
@@ -107,7 +107,7 @@ Continuously run OWASP Red-Team suites against your project, toggle Gate 1/2/3 p
 
 ---
 
-## 🎮 Live Interactive Sandbox & Starship Defense Grid
+## Live Interactive Sandbox & Starship Defense Grid
 
 Want to try ImmunoGate without installing anything first?
 - **Starship X-Ray Playground**: https://immunogate.vercel.app
@@ -128,7 +128,7 @@ Want to try ImmunoGate without installing anything first?
 
 ---
 
-## 🛡️ Security Model, Benchmarks & Limitations
+## Security Model, Benchmarks & Limitations
 
 We believe open-source security tools should be explicit about **what is deterministic** versus **what is probabilistic defense-in-depth**:
 
@@ -145,7 +145,7 @@ We believe open-source security tools should be explicit about **what is determi
 
 ---
 
-## 🗂️ Monorepo Structure
+## Monorepo Structure
 
 ```text
 ├── packages/
@@ -166,7 +166,7 @@ We believe open-source security tools should be explicit about **what is determi
 └── .github/workflows/ci.yml     # Automated SDK tests, workspace typecheck & Next.js build
 ```
 
-## 🛠️ Local Development (Monorepo)
+## Local Development (Monorepo)
 
 ```bash
 npm install
