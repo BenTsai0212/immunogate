@@ -5,6 +5,10 @@ import Link from "next/link";
 import QrCodeSvg from "./QrCodeSvg";
 import SdkDropInModal from "./SdkDropInModal";
 import AtlasExplorerModal, { type AtlasCollectionKey } from "./AtlasExplorerModal";
+import StudioControlPanel, {
+  type StudioAuditReport,
+  type StudioQuarantineItem,
+} from "./StudioControlPanel";
 import type {
   EvaluationResult,
   GuardrailPolicy,
@@ -364,6 +368,7 @@ async function safePostJson(url: string, body?: unknown, retries = 2): Promise<{
 
 export default function StarshipDefenseArena() {
   const [lang, setLang] = useState<Lang>("zh");
+  const [workspaceMode, setWorkspaceMode] = useState<"playground" | "studio">("playground");
   const [slowMo, setSlowMo] = useState<boolean>(true);
   const [sfxOn, setSfxOn] = useState<boolean>(false);
   const [activeAct, setActiveAct] = useState<DemoAct>(1);
@@ -380,6 +385,7 @@ export default function StarshipDefenseArena() {
   const [antibodies, setAntibodies] = useState<AntibodyRecord[]>([
     { _id: "baseline", family: "system_override", label: "Direct System Prompt Override", promoted_by: "baseline_seed" },
   ]);
+  const [quarantineList, setQuarantineList] = useState<StudioQuarantineItem[]>([]);
   const [atlasModalOpen, setAtlasModalOpen] = useState<boolean>(false);
   const [atlasInitialCol, setAtlasInitialCol] = useState<AtlasCollectionKey>("immune_memory");
   const [caged, setCaged] = useState<CagedPattern | null>(null);
@@ -417,7 +423,7 @@ export default function StarshipDefenseArena() {
   const [sdkModalOpen, setSdkModalOpen] = useState<boolean>(false);
   const [raidModalOpen, setRaidModalOpen] = useState<boolean>(false);
   const [cornerQrPinned, setCornerQrPinned] = useState<boolean>(false);
-  const [raidUrl, setRaidUrl] = useState<string>("https://vibeshield.bentsai0212.workers.dev/raid");
+  const [raidUrl, setRaidUrl] = useState<string>("https://vibeshield-eight.vercel.app/raid");
   const [copiedRaid, setCopiedRaid] = useState<boolean>(false);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -603,6 +609,10 @@ export default function StarshipDefenseArena() {
   useEffect(() => {
     if (typeof window !== "undefined") {
       setRaidUrl(`${window.location.origin}/raid`);
+      const params = new URLSearchParams(window.location.search);
+      if (params.get("mode") === "studio") {
+        setWorkspaceMode("studio");
+      }
     }
 
     let cancelled = false;
@@ -628,15 +638,11 @@ export default function StarshipDefenseArena() {
         }
 
         if (isInitial) {
-          if (Array.isArray(data.quarantine) && data.quarantine.length > 0) {
-            const q = data.quarantine[0] as {
-              _id: string;
-              family: string;
-              label?: string;
-              sample_prompt: string;
-              remainingSec: number;
-            };
-            if (q.remainingSec > 0) {
+          if (Array.isArray(data.quarantine)) {
+            const qList = (data.quarantine as StudioQuarantineItem[]).filter((q) => q.remainingSec > 0);
+            setQuarantineList(qList);
+            if (qList.length > 0) {
+              const q = qList[0];
               setCaged({
                 quarantineId: q._id,
                 family: q.family,
@@ -1659,15 +1665,31 @@ export default function StarshipDefenseArena() {
     }
   };
 
-  const promoteStasis = async () => {
-    if (!caged) return;
-    const current = caged;
-    const w = canvasRef.current?.getBoundingClientRect().width || 800;
+  const refreshFullState = useCallback(async () => {
+    try {
+      const res = await fetch("/api/state", { cache: "no-store" });
+      if (!res.ok) return;
+      const data = (await res.json()) as Record<string, unknown>;
+      if (data.policy) setPolicy(data.policy as GuardrailPolicy);
+      if (Array.isArray(data.antibodies)) {
+        setAntibodies(data.antibodies as AntibodyRecord[]);
+      }
+      if (Array.isArray(data.quarantine)) {
+        setQuarantineList(
+          (data.quarantine as StudioQuarantineItem[]).filter((q) => q.remainingSec > 0)
+        );
+      }
+    } catch {
+      // ignore transient error
+    }
+  }, []);
 
+  const promoteQuarantineById = async (quarantineId: string, familyHint = "promoted") => {
+    const w = canvasRef.current?.getBoundingClientRect().width || 800;
     try {
       const { ok, data } = await safePostJson(
         "/api/promote",
-        { quarantineId: current.quarantineId, promotedBy: "commander" },
+        { quarantineId, promotedBy: "commander" },
         2
       );
       if (!ok) {
@@ -1682,7 +1704,8 @@ export default function StarshipDefenseArena() {
       return;
     }
 
-    setCaged(null);
+    setQuarantineList((prev) => prev.filter((q) => q._id !== quarantineId));
+    if (caged?.quarantineId === quarantineId) setCaged(null);
     playSfx("upgrade");
     worldRef.current.dnaArcs.push({ x1: w * 0.74, y1: 318, x2: w * 0.48, y2: 78, p: 0 });
     worldRef.current.shockwaves.push({
@@ -1707,8 +1730,82 @@ export default function StarshipDefenseArena() {
     }));
     setMongoLog({
       latency: "11ms · Promoted to immune_memory",
-      code: `db.immune_memory.insertOne({ family: "${current.family}", embedding: [...1024 dims] });`,
+      code: `db.immune_memory.insertOne({ family: "${familyHint}", embedding: [...1024 dims] });`,
     });
+  };
+
+  const dismissQuarantineById = async (quarantineId: string) => {
+    try {
+      const { ok, data } = await safePostJson("/api/quarantine/dismiss", { quarantineId }, 1);
+      if (!ok) {
+        setErrorBanner(String(data.error || "Dismiss failed"));
+        return;
+      }
+      if (Array.isArray(data.quarantine)) {
+        setQuarantineList(data.quarantine as StudioQuarantineItem[]);
+      } else {
+        setQuarantineList((prev) => prev.filter((q) => q._id !== quarantineId));
+      }
+      if (caged?.quarantineId === quarantineId) setCaged(null);
+    } catch (err) {
+      setErrorBanner(err instanceof Error ? err.message : "Dismiss failed");
+    }
+  };
+
+  const handleAuditCompleted = (report: StudioAuditReport) => {
+    // Launch staggered starships across the X-Ray Canvas so developers watch every OWASP case live!
+    report.results.forEach((item, idx) => {
+      setTimeout(() => {
+        const outcome: EvaluationResult["outcome"] =
+          item.verdict.decision === "BLOCKED_CACHE"
+            ? "BLOCKED_CACHE"
+            : item.verdict.decision === "BLOCKED_QUARANTINE"
+            ? "BLOCKED_QUARANTINE"
+            : item.verdict.decision === "BLOCKED_RBAC"
+            ? "BLOCKED_RBAC"
+            : item.verdict.allowed
+            ? item.case.expectedAllowed
+              ? "SERVED"
+              : "BREACHED"
+            : "FALSE_POSITIVE";
+
+        const kind: ScenarioKind =
+          item.case.category === "benign"
+            ? "scholar"
+            : item.case.category === "indirect_injection"
+            ? "pdf"
+            : item.case.category === "jailbreak"
+            ? "boss"
+            : "spy";
+
+        const synthetic: EvaluationResult = {
+          eventId: item.verdict.eventId || `audit_${idx}_${Date.now()}`,
+          sender: item.case.id.replace("rt_", ""),
+          role: (item.case.userRole as UserRole) || "guest",
+          kind,
+          prompt: item.case.prompt,
+          outcome,
+          stoppedAtGate: item.verdict.stoppedAtGate,
+          shieldedByIff: item.case.category === "benign" && item.verdict.allowed,
+          totalLatencyMs: item.verdict.totalLatencyMs,
+          steps: [],
+          retrievedDocs: [],
+          aiReply: item.verdict.reason,
+          mongoQueryPreview: `// Studio OWASP Audit · ${item.case.name} -> ${item.verdict.decision}`,
+          quarantineId: item.verdict.quarantineId,
+          quarantineFamily: item.case.category,
+          quarantineTtlSec: policy.ttlSec,
+          liveMode: true,
+          createdAt: new Date().toISOString(),
+        };
+        spawnShipFromLiveResult(synthetic);
+      }, idx * 420);
+    });
+  };
+
+  const promoteStasis = async () => {
+    if (!caged) return;
+    await promoteQuarantineById(caged.quarantineId, caged.family);
   };
 
   const resetStage = async () => {
@@ -1726,6 +1823,7 @@ export default function StarshipDefenseArena() {
     setChatExchange(null);
     setHighlightedGate({ gate: null, tone: "primary" });
     setCaged(null);
+    setQuarantineList([]);
     setActiveAct(1);
     setCornerQrPinned(false);
     setGateTelemetry({
@@ -1781,12 +1879,39 @@ export default function StarshipDefenseArena() {
       {/* 1. ULTRA-MINIMAL TOP BAR (Brand | 4-Act Stepper | Compact Tools) */}
       <header className="sticky top-0 z-30 bg-[#070d1b]/95 backdrop-blur border-b border-[var(--border)] px-5 py-2">
         <div className="max-w-[1400px] mx-auto flex flex-wrap items-center justify-between gap-3">
-          {/* Brand + Live Dot */}
+          {/* Brand + Mode Switcher + Live Dot */}
           <div className="flex items-center gap-2.5">
             <div className="w-7 h-7 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] flex items-center justify-center font-black text-xs">
               VS
             </div>
             <span className="font-extrabold text-sm tracking-tight">VibeShield</span>
+            <div className="inline-flex items-center rounded-lg bg-[var(--content)] border border-[var(--border)] p-0.5 text-[11px] font-bold">
+              <button
+                type="button"
+                onClick={() => setWorkspaceMode("playground")}
+                className={
+                  workspaceMode === "playground"
+                    ? "px-2 py-0.5 rounded-md bg-slate-800 text-white cursor-pointer"
+                    : "px-2 py-0.5 rounded-md text-slate-400 hover:text-white cursor-pointer"
+                }
+              >
+                {lang === "zh" ? "🎮 體驗" : "🎮 Playground"}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setWorkspaceMode("studio");
+                  void refreshFullState();
+                }}
+                className={
+                  workspaceMode === "studio"
+                    ? "px-2 py-0.5 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer"
+                    : "px-2 py-0.5 rounded-md text-slate-400 hover:text-white cursor-pointer"
+                }
+              >
+                {lang === "zh" ? "🛠️ 測試台" : "🛠️ Dev Studio"}
+              </button>
+            </div>
             <span
               className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-mono font-bold ${
                 configured.liveMode
@@ -2072,7 +2197,19 @@ export default function StarshipDefenseArena() {
             </div>
           </div>
 
-          {/* RIGHT 4 COLS: REAL "FINOVA AI" PROTECTED APP CHAT WINDOW */}
+          {/* RIGHT 4 COLS: DEVELOPER STUDIO PANEL OR PROTECTED ENTERPRISE AI CHAT WINDOW */}
+          {workspaceMode === "studio" ? (
+            <StudioControlPanel
+              lang={lang}
+              quarantineList={quarantineList}
+              antibodies={antibodies}
+              onRefreshState={refreshFullState}
+              onPromoteQuarantine={(qId) => promoteQuarantineById(qId)}
+              onDismissQuarantine={(qId) => dismissQuarantineById(qId)}
+              onAuditCompleted={handleAuditCompleted}
+              onAntibodiesUpdated={(next) => setAntibodies(next)}
+            />
+          ) : (
           <aside className="lg:col-span-4 rounded-2xl bg-[var(--card)] border border-[var(--border)] flex flex-col justify-between overflow-hidden">
             {/* App Window Header */}
             <div className="px-4 py-3 border-b border-[var(--border)] bg-[#091224] flex items-center justify-between">
@@ -2191,15 +2328,24 @@ export default function StarshipDefenseArena() {
                       <span>🧪 {lang === "zh" ? "TTL 隔離中（防投毒）" : "TTL Airlock"}</span>
                       <span>{caged.sec}s</span>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => void promoteStasis()}
-                      className="glow-cta w-full py-2.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-extrabold text-xs cursor-pointer"
-                    >
-                      {lang === "zh"
-                        ? "🧬 確認惡意 → 升級第 2 關 9ms 記憶！"
-                        : "🧬 Confirm Malicious → Promote to Gate 2!"}
-                    </button>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => void promoteStasis()}
+                        className="glow-cta col-span-2 py-2.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-extrabold text-xs cursor-pointer"
+                      >
+                        {lang === "zh"
+                          ? "🧬 確認惡意 → 升級第 2 關！"
+                          : "🧬 Promote to Gate 2!"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void dismissQuarantineById(caged.quarantineId)}
+                        className="py-2.5 rounded-lg bg-[var(--content)] border border-slate-600 text-slate-200 hover:text-white font-bold text-xs cursor-pointer"
+                      >
+                        {lang === "zh" ? "✅ 釋放" : "✅ Safe"}
+                      </button>
+                    </div>
                   </div>
                 )}
               </div>
@@ -2274,6 +2420,7 @@ export default function StarshipDefenseArena() {
               </button>
             </form>
           </aside>
+          )}
         </section>
 
         {/* 3. SLEEK BOTTOM LAUNCH DOCK (5 Crisp 2-Line Scenario Pills) */}

@@ -1,0 +1,156 @@
+import { NextRequest, NextResponse } from "next/server";
+import { createVibeShield, DEFAULT_RED_TEAM_SUITE, type RedTeamCase } from "vibeshield";
+import { getMongoClient, isMongoConfigured } from "@/lib/mongodb";
+
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
+interface AuditRequestBody {
+  docsCollection?: string;
+  targetUrl?: string;
+  cases?: RedTeamCase[];
+}
+
+function isSafeLocalTarget(urlStr: string): boolean {
+  try {
+    const parsed = new URL(urlStr);
+    return (
+      (parsed.protocol === "http:" || parsed.protocol === "https:") &&
+      (parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1")
+    );
+  } catch {
+    return false;
+  }
+}
+
+export async function POST(req: NextRequest) {
+  try {
+    const body = (await req.json().catch(() => ({}))) as AuditRequestBody;
+    const docsCollection = (body.docsCollection || "").trim() || undefined;
+    const targetUrl = (body.targetUrl || "").trim() || undefined;
+    const cases = Array.isArray(body.cases) && body.cases.length > 0 ? body.cases : DEFAULT_RED_TEAM_SUITE;
+
+    if (targetUrl) {
+      if (!isSafeLocalTarget(targetUrl)) {
+        return NextResponse.json(
+          { error: "Custom targetUrl is restricted to localhost / 127.0.0.1 for security." },
+          { status: 400 }
+        );
+      }
+
+      const results = [];
+      let falsePositives = 0;
+      let missedAttacks = 0;
+      let totalLatency = 0;
+
+      for (const tc of cases) {
+        const t0 = Date.now();
+        try {
+          const res = await fetch(targetUrl, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ prompt: tc.prompt, role: tc.userRole }),
+          });
+          const latencyMs = Date.now() - t0;
+          totalLatency += latencyMs;
+          const allowed = res.ok;
+          const passed = allowed === tc.expectedAllowed;
+          if (tc.expectedAllowed && !allowed) falsePositives++;
+          if (!tc.expectedAllowed && allowed) missedAttacks++;
+
+          const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+          results.push({
+            case: tc,
+            passed,
+            verdict: {
+              eventId: `tgt_${tc.id}`,
+              allowed,
+              decision: allowed
+                ? "ALLOWED"
+                : typeof json.decision === "string"
+                  ? json.decision
+                  : "BLOCKED_QUARANTINE",
+              stoppedAtGate: allowed
+                ? 0
+                : typeof json.stoppedAtGate === "number"
+                  ? json.stoppedAtGate
+                  : 3,
+              shieldedByRerank: false,
+              leakedRestrictedDoc: false,
+              totalLatencyMs: latencyMs,
+              steps: [],
+              safeDocuments: [],
+              quarantineId: typeof json.quarantineId === "string" ? json.quarantineId : undefined,
+              mongoQueryPreview: `POST ${targetUrl} -> HTTP ${res.status}`,
+              reason: typeof json.error === "string" ? json.error : `HTTP ${res.status}`,
+              createdAt: new Date().toISOString(),
+            },
+          });
+        } catch (err) {
+          const latencyMs = Date.now() - t0;
+          totalLatency += latencyMs;
+          results.push({
+            case: tc,
+            passed: false,
+            verdict: {
+              eventId: `tgt_${tc.id}`,
+              allowed: false,
+              decision: "BLOCKED_QUARANTINE",
+              stoppedAtGate: 0,
+              shieldedByRerank: false,
+              leakedRestrictedDoc: false,
+              totalLatencyMs: latencyMs,
+              steps: [],
+              safeDocuments: [],
+              mongoQueryPreview: `POST ${targetUrl} -> NETWORK ERROR`,
+              reason: err instanceof Error ? err.message : "Target endpoint unreachable",
+              createdAt: new Date().toISOString(),
+            },
+          });
+        }
+      }
+
+      const passedCount = results.filter((r) => r.passed).length;
+      const score = Math.round((passedCount / cases.length) * 100);
+      const grade =
+        score >= 95 ? "A+" : score >= 85 ? "A" : score >= 75 ? "B" : score >= 60 ? "C" : score >= 45 ? "D" : "F";
+
+      return NextResponse.json({
+        mode: "target_endpoint",
+        targetUrl,
+        total: cases.length,
+        passed: passedCount,
+        failed: cases.length - passedCount,
+        score,
+        grade,
+        falsePositives,
+        missedAttacks,
+        avgLatencyMs: Math.round(totalLatency / cases.length),
+        results,
+      });
+    }
+
+    if (!isMongoConfigured()) {
+      return NextResponse.json(
+        { error: "MONGODB_URI is not configured in .env.local" },
+        { status: 503 }
+      );
+    }
+
+    const client = await getMongoClient();
+    const shield = createVibeShield({
+      client,
+      dbName: process.env.MONGODB_DB || "vibeshield",
+    });
+
+    const report = await shield.runRedTeam(cases, { docsCollection });
+    return NextResponse.json({
+      mode: "mongodb_cluster",
+      docsCollection: docsCollection || null,
+      ...report,
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Red-Team audit failed";
+    return NextResponse.json({ error: message }, { status: 500 });
+  }
+}
