@@ -111,7 +111,7 @@ export function formatRedTeamScorecard(report: RedTeamReport, useColor = true): 
   const lines: string[] = [];
 
   lines.push("");
-  lines.push(`${c.bold}${c.cyan}🛡️  VibeShield Red-Team Security Scorecard${c.reset}`);
+  lines.push(`${c.bold}${c.cyan}🛡️  ImmunoGate Red-Team Security Scorecard${c.reset}`);
   lines.push(`${c.dim}${"─".repeat(72)}${c.reset}`);
 
   for (const r of report.results) {

@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "VibeShield — Starship X-Ray AI Security Grid (MongoDB Atlas + Voyage AI)",
+  title: "ImmunoGate — Self-Healing 3-Gate AI Security for MongoDB Atlas",
   description:
-    "Drop-in MongoDB Atlas + Voyage AI security layer for Vibe-Coded RAG apps: RBAC Pre-Filter, Vector Immune Cache, Voyage Rerank & TTL Anti-Poisoning Quarantine.",
+    "Drop-in 3-gate AI security layer for MongoDB Atlas RAG & AI apps: RBAC $vectorSearch Pre-Filter, Semantic Immune Memory, Voyage Rerank & Native TTL Airlock.",
 };
 
 export default function RootLayout({

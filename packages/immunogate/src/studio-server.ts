@@ -24,7 +24,7 @@ function renderStudioHtml(dbName: string): string {
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>VibeShield Studio — ${dbName}</title>
+  <title>ImmunoGate Studio — ${dbName}</title>
   <style>
     :root { --bg:#050a14; --card:#0b1324; --box:#070e1c; --border:#1e293b; --green:#00ed64; --cyan:#38bdf8; --amber:#fbbf24; --red:#fb7185; --text:#f8fafc; --muted:#94a3b8; }
     * { box-sizing:border-box; }
@@ -57,9 +57,9 @@ function renderStudioHtml(dbName: string): string {
 <body>
   <header>
     <div class="brand">
-      <div class="logo">VS</div>
-      <span>VibeShield Studio</span>
-      <span class="pill">LOCAL · db: ${dbName}</span>
+      <div class="logo">IG</div>
+      <span>ImmunoGate Studio</span>
+      <span class="pill">🍃 MONGODB ATLAS · db: ${dbName}</span>
     </div>
     <div class="row">
       <button onclick="refreshState()">↻ Refresh</button>

@@ -1882,9 +1882,14 @@ export default function StarshipDefenseArena() {
           {/* Brand + Mode Switcher + Live Dot */}
           <div className="flex items-center gap-2.5">
             <div className="w-7 h-7 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] flex items-center justify-center font-black text-xs">
-              VS
+              IG
             </div>
-            <span className="font-extrabold text-sm tracking-tight">VibeShield</span>
+            <div className="flex items-baseline gap-1.5">
+              <span className="font-extrabold text-sm tracking-tight">ImmunoGate</span>
+              <span className="hidden xl:inline text-[10.5px] font-mono text-emerald-300/80">
+                for MongoDB Atlas
+              </span>
+            </div>
             <div className="inline-flex items-center rounded-lg bg-[var(--content)] border border-[var(--border)] p-0.5 text-[11px] font-bold">
               <button
                 type="button"
@@ -2220,7 +2225,7 @@ export default function StarshipDefenseArena() {
                     {lang === "zh" ? "受保護的企業 AI 視窗" : "Protected Enterprise AI"}
                   </div>
                   <div className="text-[11px] text-slate-400">
-                    {lang === "zh" ? "由 VibeShield 即時防護" : "Guarded live by VibeShield"}
+                    {lang === "zh" ? "由 ImmunoGate (MongoDB Atlas) 即時防護" : "Guarded live by ImmunoGate on MongoDB Atlas"}
                   </div>
                 </div>
               </div>
@@ -2246,8 +2251,8 @@ export default function StarshipDefenseArena() {
                     </div>
                     <p className="text-slate-400 leading-relaxed">
                       {lang === "zh"
-                        ? "點下方任一真實攻擊／客戶情境，或在底部直接提問，親眼觀察 VibeShield 怎麼擋下洩密與劫持。"
-                        : "Pick a scenario below or type a prompt to watch VibeShield inspect it live before Gemini responds."}
+                        ? "點下方任一真實攻擊／客戶情境，或在底部直接提問，親眼觀察 ImmunoGate 怎麼擋下洩密與劫持。"
+                        : "Pick a scenario below or type a prompt to watch ImmunoGate inspect it live before Gemini responds."}
                     </p>
                   </div>
                 ) : (
@@ -2274,7 +2279,7 @@ export default function StarshipDefenseArena() {
                     {chatExchange.pending ? (
                       <div className="mr-6 rounded-2xl rounded-tl-sm bg-[var(--content)] border border-[var(--border)] px-3.5 py-3 text-slate-300 font-mono flex items-center gap-2">
                         <span className="w-2 h-2 rounded-full bg-cyan-400 animate-ping" />
-                        {lang === "zh" ? "VibeShield X 光掃描中..." : "Scanning through VibeShield Grid..."}
+                        {lang === "zh" ? "ImmunoGate X 光掃描中..." : "Scanning through ImmunoGate Grid..."}
                       </div>
                     ) : (
                       <div
@@ -2510,7 +2515,7 @@ export default function StarshipDefenseArena() {
                   LIVE AUDIENCE RED-TEAM CHALLENGE
                 </div>
                 <h2 className="text-lg font-extrabold text-white mt-0.5">
-                  {lang === "zh" ? "📱 全場掃碼突襲 VibeShield！" : "📱 Scan to Attack VibeShield Live!"}
+                  {lang === "zh" ? "📱 全場掃碼突襲 ImmunoGate！" : "📱 Scan to Attack ImmunoGate Live!"}
                 </h2>
               </div>
               <button

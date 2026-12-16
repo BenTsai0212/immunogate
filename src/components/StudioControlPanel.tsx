@@ -534,8 +534,8 @@ export default function StudioControlPanel({
 
       {/* Footer CLI hint */}
       <div className="px-4 py-2 border-t border-[var(--border)] bg-[#071120] font-mono text-[10.5px] text-slate-400 flex items-center justify-between">
-        <span>CLI: npx vibeshield test</span>
-        <span className="text-emerald-400">BYO-MongoDB Atlas</span>
+        <span>CLI: npx immunogate test</span>
+        <span className="text-emerald-400">🍃 Built for MongoDB Atlas</span>
       </div>
     </aside>
   );

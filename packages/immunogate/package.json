@@ -1,12 +1,13 @@
 {
-  "name": "@benjamintsai0212/vibeshield",
-  "version": "1.0.1",
+  "name": "immunogate",
+  "version": "1.0.0",
   "publishConfig": {
     "access": "public"
   },
-  "description": "5-line, self-healing MongoDB Atlas security layer for vibe-coded RAG & AI apps (RBAC pre-filtering, semantic immune memory, native TTL quarantine).",
+  "description": "Self-healing 3-gate AI security layer for MongoDB Atlas — RBAC $vectorSearch pre-filtering, semantic immune memory, native TTL airlock & Red-Team Studio.",
   "keywords": [
     "mongodb",
+    "mongodb-atlas",
     "atlas",
     "vector-search",
     "voyage-ai",
@@ -15,15 +16,16 @@
     "prompt-injection",
     "rag",
     "llm-security",
-    "vibe-coding"
+    "nextjs",
+    "typescript"
   ],
   "license": "MIT",
   "author": "Benjamin Tsai <https://github.com/BenTsai0212>",
-  "homepage": "https://vibeshield-eight.vercel.app",
+  "homepage": "https://github.com/BenTsai0212/immunogate",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/BenTsai0212/vibeshield.git",
-    "directory": "packages/vibeshield"
+    "url": "git+https://github.com/BenTsai0212/immunogate.git",
+    "directory": "packages/immunogate"
   },
   "type": "module",
   "main": "./dist/index.js",
@@ -39,7 +41,7 @@
     }
   },
   "bin": {
-    "vibeshield": "dist/cli.js"
+    "immunogate": "dist/cli.js"
   },
   "files": [
     "dist",

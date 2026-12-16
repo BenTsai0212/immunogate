@@ -1,18 +1,18 @@
-import { createVibeShield, type VibeShieldClient } from "@benjamintsai0212/vibeshield";
+import { createImmunoGate, type ImmunoGateClient } from "immunogate";
 
 declare global {
   // eslint-disable-next-line no-var
-  var _vibeShieldSingleton: VibeShieldClient | undefined;
+  var _immunoGateSingleton: ImmunoGateClient | undefined;
 }
 
 /**
- * Shared VibeShield singleton reusing the underlying MongoDB Atlas connection pool.
+ * Shared ImmunoGate singleton reusing the underlying MongoDB Atlas connection pool.
  */
-export const shield: VibeShieldClient =
-  global._vibeShieldSingleton ||
-  createVibeShield({
+export const gate: ImmunoGateClient =
+  global._immunoGateSingleton ||
+  createImmunoGate({
     mongoUri: process.env.MONGODB_URI!,
-    dbName: process.env.MONGODB_DB || "vibeshield",
+    dbName: process.env.MONGODB_DB || "immunogate",
     // Auto-detects VOYAGE_API_KEY, OPENAI_API_KEY, or GEMINI_API_KEY
     embedding: { provider: "auto" },
     rerank: { provider: "auto" },
@@ -24,5 +24,5 @@ export const shield: VibeShieldClient =
   });
 
 if (process.env.NODE_ENV !== "production") {
-  global._vibeShieldSingleton = shield;
+  global._immunoGateSingleton = gate;
 }

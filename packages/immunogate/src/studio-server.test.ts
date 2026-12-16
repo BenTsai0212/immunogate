@@ -46,7 +46,7 @@ test("createStudioServer serves Developer Studio UI and live control-plane APIs"
   try {
     const htmlRes = await fetch(`${base}/`);
     assert.equal(htmlRes.status, 200);
-    assert.match(await htmlRes.text(), /VibeShield Studio — test_db/);
+    assert.match(await htmlRes.text(), /ImmunoGate Studio — test_db/);
 
     const stateRes = await fetch(`${base}/api/state`);
     assert.equal(stateRes.status, 200);
