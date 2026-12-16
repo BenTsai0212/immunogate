@@ -1,4 +1,4 @@
-export const VIBESHIELD_VERSION = "0.1.0";
+export const VIBESHIELD_VERSION = "1.0.0";
 
 export { createVibeShield, createDefaultPolicy, type VibeShieldClient } from "./shield.js";
 export {
