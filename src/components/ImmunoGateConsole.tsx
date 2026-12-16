@@ -148,6 +148,14 @@ export default function ImmunoGateConsole() {
   const [antibodies, setAntibodies] = useState<StudioAntibodyItem[]>([]);
   const [quarantineList, setQuarantineList] = useState<StudioQuarantineItem[]>([]);
   const [recentEvents, setRecentEvents] = useState<EvaluationResult[]>([]);
+  const [quota, setQuota] = useState<{
+    enforced: boolean;
+    used: number;
+    limit: number;
+    remaining: number;
+    ipDailyLimit: number;
+    resetsAt: string;
+  } | null>(null);
 
   // Workbench state
   const [promptInput, setPromptInput] = useState("");
@@ -191,6 +199,18 @@ export default function ImmunoGateConsole() {
       }
       if (Array.isArray(data.recentEvents)) {
         setRecentEvents(data.recentEvents as EvaluationResult[]);
+      }
+      if (data.quota && typeof data.quota === "object") {
+        setQuota(
+          data.quota as {
+            enforced: boolean;
+            used: number;
+            limit: number;
+            remaining: number;
+            ipDailyLimit: number;
+            resetsAt: string;
+          }
+        );
       }
     } catch {
       // ignore transient poll error
@@ -261,6 +281,15 @@ export default function ImmunoGateConsole() {
         served: prev.served + (ev.outcome === "SERVED" ? 1 : 0),
         breached: prev.breached + (ev.outcome === "BREACHED" ? 1 : 0),
       }));
+      setQuota((prev) =>
+        prev && prev.enforced
+          ? {
+              ...prev,
+              used: Math.min(prev.limit, prev.used + 1),
+              remaining: Math.max(0, prev.remaining - 1),
+            }
+          : prev
+      );
       if (ev.quarantineId) {
         setQuarantineList((prev) => [
           {
@@ -556,6 +585,39 @@ export default function ImmunoGateConsole() {
 
         {/* Sidebar Footer Links */}
         <div className="hidden lg:block p-4 border-t border-[var(--border)] space-y-2.5 text-[11px] font-mono">
+          {quota && quota.enforced && (
+            <div className="rounded-xl bg-[var(--content)] border border-[var(--border)] p-2.5 space-y-1.5">
+              <div className="flex items-center justify-between text-[10px]">
+                <span className="text-slate-400 uppercase">
+                  {isZh ? "每日沙盒額度" : "Daily Sandbox Cap"}
+                </span>
+                <span
+                  className={
+                    quota.remaining <= 30
+                      ? "text-amber-300 font-bold"
+                      : "text-emerald-300 font-bold"
+                  }
+                >
+                  {quota.used}/{quota.limit}
+                </span>
+              </div>
+              <div className="h-1.5 w-full rounded-full bg-slate-800 overflow-hidden">
+                <div
+                  className={`h-full rounded-full transition-all ${
+                    quota.remaining <= 30 ? "bg-amber-400" : "bg-emerald-400"
+                  }`}
+                  style={{
+                    width: `${Math.min(100, Math.round((quota.used / Math.max(1, quota.limit)) * 100))}%`,
+                  }}
+                />
+              </div>
+              <div className="text-[9px] text-slate-500">
+                {isZh
+                  ? `每 IP ${quota.ipDailyLimit}/日 · 00:00 UTC 重置`
+                  : `${quota.ipDailyLimit}/IP · Resets 00:00 UTC`}
+              </div>
+            </div>
+          )}
           <div className="rounded-xl bg-[var(--content)] border border-[var(--border)] p-2.5 space-y-1">
             <div className="text-slate-400 text-[10px] uppercase">Install CLI & SDK</div>
             <div className="text-emerald-300 font-bold select-all">npm i immunogate</div>

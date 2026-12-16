@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { enforceRateLimit } from "@/lib/rateLimit";
+import { enforceSandboxQuota, getSandboxLimits } from "@/lib/quotaGuard";
 import { isFullLiveMode, runVibeShieldEvaluation } from "@/lib/vibeshield";
 import type { ScenarioKind, UserRole } from "@/lib/types";
 
@@ -27,8 +28,12 @@ export async function POST(req: NextRequest) {
     if (!prompt) {
       return NextResponse.json({ error: "prompt is required" }, { status: 400 });
     }
-    if (prompt.length > 2000) {
-      return NextResponse.json({ error: "prompt must be <= 2000 characters" }, { status: 400 });
+    const { maxPromptChars } = getSandboxLimits();
+    if (prompt.length > maxPromptChars) {
+      return NextResponse.json(
+        { error: `prompt must be <= ${maxPromptChars} characters in public sandbox mode` },
+        { status: 400 }
+      );
     }
 
     const role: UserRole = body.role && VALID_ROLES.has(body.role) ? body.role : "guest";
@@ -45,6 +50,9 @@ export async function POST(req: NextRequest) {
         { status: 503 }
       );
     }
+
+    const quotaBlocked = await enforceSandboxQuota(req, { route: "evaluate", cost: 1 });
+    if (quotaBlocked) return quotaBlocked;
 
     const result = await runVibeShieldEvaluation({ prompt, role, kind, sender });
     return NextResponse.json(result);

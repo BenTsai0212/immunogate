@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createImmunoGate, DEFAULT_RED_TEAM_SUITE, type RedTeamCase } from "immunogate";
 import { getMongoClient, isMongoConfigured } from "@/lib/mongodb";
 import { enforceRateLimit } from "@/lib/rateLimit";
+import { enforceSandboxQuota } from "@/lib/quotaGuard";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -140,6 +141,9 @@ export async function POST(req: NextRequest) {
         { status: 503 }
       );
     }
+
+    const quotaBlocked = await enforceSandboxQuota(req, { route: "audit", cost: 3 });
+    if (quotaBlocked) return quotaBlocked;
 
     const client = await getMongoClient();
     const shield = createImmunoGate({

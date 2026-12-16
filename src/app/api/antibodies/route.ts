@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createImmunoGate } from "immunogate";
 import { getMongoClient, isMongoConfigured } from "@/lib/mongodb";
 import { enforceRateLimit } from "@/lib/rateLimit";
+import { enforceSandboxQuota } from "@/lib/quotaGuard";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -60,6 +61,9 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const quotaBlocked = await enforceSandboxQuota(req, { route: "antibodies", cost: 1 });
+    if (quotaBlocked) return quotaBlocked;
+
     const created = await shield.addAntibody({
       family: (body.family || "custom_threat").trim().slice(0, 40),
       label: (body.label || "Custom Threat Pattern").trim().slice(0, 60),
@@ -78,6 +82,9 @@ export async function POST(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
+  const limited = enforceRateLimit(req, { route: "antibodies_delete", limit: 20, windowMs: 60_000 });
+  if (limited) return limited;
+
   if (!isMongoConfigured()) {
     return NextResponse.json({ error: "MONGODB_URI is not configured" }, { status: 503 });
   }
