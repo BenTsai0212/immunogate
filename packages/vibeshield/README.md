@@ -1,4 +1,4 @@
-# 🛡️ vibeshield
+# 🛡️ @benjamintsai0212/vibeshield
 
 **A 5-line, self-healing MongoDB Atlas security layer for vibe-coded RAG & AI apps.**
 
@@ -14,7 +14,7 @@ Stop cross-tenant data leaks, prompt injections, false-positive customer blocks,
 
 ```bash
 # 1. Install the SDK + CLI
-npm install vibeshield
+npm install @benjamintsai0212/vibeshield
 
 # 2. Provision MongoDB collections, native TTL index, Atlas Vector Search indexes,
 #    16 OWASP LLM01 starter antibodies & .cursorrules / AGENTS.md
@@ -30,8 +30,8 @@ npx vibeshield studio
 ## 🧩 5-Line Next.js App Router Integration
 
 ```ts
-import { createVibeShield } from "vibeshield";
-import { withVibeShield } from "vibeshield/next";
+import { createVibeShield } from "@benjamintsai0212/vibeshield";
+import { withVibeShield } from "@benjamintsai0212/vibeshield/next";
 
 const shield = createVibeShield({
   mongoUri: process.env.MONGODB_URI!,

@@ -1,6 +1,9 @@
 {
-  "name": "vibeshield",
+  "name": "@benjamintsai0212/vibeshield",
   "version": "1.0.0",
+  "publishConfig": {
+    "access": "public"
+  },
   "description": "5-line, self-healing MongoDB Atlas security layer for vibe-coded RAG & AI apps (RBAC pre-filtering, semantic immune memory, native TTL quarantine).",
   "keywords": [
     "mongodb",

@@ -4,7 +4,7 @@ This example shows how to drop **VibeShield** into any Next.js App Router RAG en
 
 ## 1. Install & Provision Your MongoDB Atlas Cluster
 ```bash
-npm install vibeshield
+npm install @benjamintsai0212/vibeshield
 npx vibeshield init
 ```
 `npx vibeshield init` automatically:

@@ -1,5 +1,5 @@
 import { randomUUID } from "crypto";
-import { inferAttackFamily } from "vibeshield";
+import { inferAttackFamily } from "@benjamintsai0212/vibeshield";
 import { getActivePolicyFrom, isMongoConfigured, withCollections } from "./mongodb";
 import { cosineSimilarity, embedText, isVoyageConfigured, judgeIntentWithVoyageRerank } from "./voyage";
 import { generateEnterpriseReply, isGeminiConfigured } from "./gemini";

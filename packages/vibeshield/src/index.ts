@@ -26,7 +26,7 @@ export interface VibeShieldInfo {
 
 export function getVibeShieldInfo(): VibeShieldInfo {
   return {
-    name: "vibeshield",
+    name: "@benjamintsai0212/vibeshield",
     version: VIBESHIELD_VERSION,
     gates: ["rbac", "immune_cache", "rerank_ttl"],
   };

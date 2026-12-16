@@ -9,7 +9,7 @@ interface SdkDropInModalProps {
 }
 
 const CLI_SNIPPET = `# 1. Install VibeShield in your Next.js / Node.js AI app
-npm install vibeshield
+npm install @benjamintsai0212/vibeshield
 
 # 2. Auto-provision MongoDB collections, TTL index, Atlas Vector Search indexes,
 #    16 OWASP LLM01 starter antibodies, and .cursorrules / AGENTS.md
@@ -21,8 +21,8 @@ npx vibeshield test
 # 4. Launch your own local Red-Team Studio Control Plane (http://localhost:4111)
 npx vibeshield studio`;
 
-const SDK_SNIPPET = `import { createVibeShield } from "vibeshield";
-import { withVibeShield } from "vibeshield/next";
+const SDK_SNIPPET = `import { createVibeShield } from "@benjamintsai0212/vibeshield";
+import { withVibeShield } from "@benjamintsai0212/vibeshield/next";
 
 // 1. Bring Your Own MongoDB Atlas URI — works with Voyage AI, OpenAI, or Gemini
 const shield = createVibeShield({

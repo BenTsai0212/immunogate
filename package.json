@@ -8,23 +8,23 @@
   ],
   "scripts": {
     "dev": "next dev",
-    "build:sdk": "npm run build --workspace=vibeshield",
+    "build:sdk": "npm run build --workspace=@benjamintsai0212/vibeshield",
     "build": "npm run build:sdk && next build",
     "start": "next start",
     "lint": "next lint",
-    "typecheck": "npm run build:sdk && tsc --noEmit && npm run typecheck --workspace=vibeshield",
-    "test:sdk": "npm run test --workspace=vibeshield",
+    "typecheck": "npm run build:sdk && tsc --noEmit && npm run typecheck --workspace=@benjamintsai0212/vibeshield",
+    "test:sdk": "npm run test --workspace=@benjamintsai0212/vibeshield",
     "test": "npm run test:sdk",
     "seed": "tsx scripts/seed.ts"
   },
   "dependencies": {
+    "@benjamintsai0212/vibeshield": "*",
     "@types/qrcode": "^1.5.6",
     "mongodb": "^6.15.0",
     "next": "^15.3.0",
     "qrcode": "^1.5.4",
     "react": "^19.0.0",
-    "react-dom": "^19.0.0",
-    "vibeshield": "*"
+    "react-dom": "^19.0.0"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.1.0",
