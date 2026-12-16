@@ -1,4 +1,4 @@
-import { withVibeShield } from "vibeshield/next";
+import { withVibeShield } from "@benjamintsai0212/vibeshield/next";
 import { shield } from "@/lib/shield";
 
 export const runtime = "nodejs";

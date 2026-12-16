@@ -1,4 +1,4 @@
-import { createVibeShield, type VibeShieldClient } from "vibeshield";
+import { createVibeShield, type VibeShieldClient } from "@benjamintsai0212/vibeshield";
 
 declare global {
   // eslint-disable-next-line no-var

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createVibeShield, DEFAULT_RED_TEAM_SUITE, type RedTeamCase } from "vibeshield";
+import { createVibeShield, DEFAULT_RED_TEAM_SUITE, type RedTeamCase } from "@benjamintsai0212/vibeshield";
 import { getMongoClient, isMongoConfigured } from "@/lib/mongodb";
 import { enforceRateLimit } from "@/lib/rateLimit";
 

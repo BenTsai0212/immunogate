@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createVibeShield } from "vibeshield";
+import { createVibeShield } from "@benjamintsai0212/vibeshield";
 import { getMongoClient, isMongoConfigured } from "@/lib/mongodb";
 import { enforceRateLimit } from "@/lib/rateLimit";
 

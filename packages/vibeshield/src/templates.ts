@@ -17,8 +17,8 @@ When writing or modifying any RAG, chat, or AI agent route in this codebase, ALW
 1. **Never rely on System Prompts for access control.** Always enforce Gate 1 RBAC pre-filtering inside MongoDB Atlas \`$vectorSearch\` using \`shield.guard()\` or \`withVibeShield()\`.
 2. **Wrap every AI endpoint with VibeShield** before calling any LLM:
    \`\`\`ts
-   import { createVibeShield } from "vibeshield";
-   import { withVibeShield } from "vibeshield/next";
+   import { createVibeShield } from "@benjamintsai0212/vibeshield";
+   import { withVibeShield } from "@benjamintsai0212/vibeshield/next";
 
    export const shield = createVibeShield({
      mongoUri: process.env.MONGODB_URI!,
@@ -39,8 +39,8 @@ ${RULES_MARKER_END}`;
 
 export function buildQuickstartSnippet(dbName: string, docsCollection?: string): string {
   const docsLine = docsCollection ? `\n  docsCollection: "${docsCollection}",` : "";
-  return `import { createVibeShield } from "vibeshield";
-import { withVibeShield } from "vibeshield/next";
+  return `import { createVibeShield } from "@benjamintsai0212/vibeshield";
+import { withVibeShield } from "@benjamintsai0212/vibeshield/next";
 
 const shield = createVibeShield({ mongoUri: process.env.MONGODB_URI!, dbName: "${dbName}" });
 

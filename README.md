@@ -40,7 +40,7 @@ flowchart LR
 
 ### 1. Install & Provision Your MongoDB Atlas Cluster
 ```bash
-npm install vibeshield
+npm install @benjamintsai0212/vibeshield
 
 # Auto-provisions collections, native TTL index, Atlas Vector Search indexes,
 # 16 OWASP LLM01 starter antibodies, and .cursorrules / AGENTS.md
@@ -49,8 +49,8 @@ npx vibeshield init
 
 ### 2. Drop Into Your Next.js / Vercel AI SDK Route (5 Lines)
 ```ts
-import { createVibeShield } from "vibeshield";
-import { withVibeShield } from "vibeshield/next";
+import { createVibeShield } from "@benjamintsai0212/vibeshield";
+import { withVibeShield } from "@benjamintsai0212/vibeshield/next";
 
 const shield = createVibeShield({
   mongoUri: process.env.MONGODB_URI!,
