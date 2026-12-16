@@ -423,7 +423,7 @@ export default function StarshipDefenseArena() {
   const [sdkModalOpen, setSdkModalOpen] = useState<boolean>(false);
   const [raidModalOpen, setRaidModalOpen] = useState<boolean>(false);
   const [cornerQrPinned, setCornerQrPinned] = useState<boolean>(false);
-  const [raidUrl, setRaidUrl] = useState<string>("https://vibeshield-eight.vercel.app/raid");
+  const [raidUrl, setRaidUrl] = useState<string>("https://immunogate.vercel.app/raid");
   const [copiedRaid, setCopiedRaid] = useState<boolean>(false);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);

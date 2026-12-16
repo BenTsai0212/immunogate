@@ -4,7 +4,7 @@
 
 Drop a 3-gate defense layer in front of your Next.js / TypeScript RAG & AI endpoints using **one database you already run (MongoDB Atlas)** — with pluggable **Voyage AI**, **OpenAI**, and **Google Gemini** support.
 
-[![Live Playground](https://img.shields.io/badge/Live_Playground-vibeshield--eight.vercel.app-00ED64?style=flat-square&logo=vercel)](https://vibeshield-eight.vercel.app)
+[![Live Playground](https://img.shields.io/badge/Live_Playground-immunogate.vercel.app-00ED64?style=flat-square&logo=vercel)](https://immunogate.vercel.app)
 [![GitHub](https://img.shields.io/badge/GitHub-BenTsai0212%2Fimmunogate-181717?style=flat-square&logo=github)](https://github.com/BenTsai0212/immunogate)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue?style=flat-square)](https://github.com/BenTsai0212/immunogate/blob/main/LICENSE)
 
@@ -54,5 +54,5 @@ export const POST = withImmunoGate(
 3. **Gate 3 — Rerank Rescue + Native TTL Airlock (`quarantine_patterns`):** Uses Voyage `rerank-2.5` (or Gemini/OpenAI fallback) to rescue innocent customers from false positives, while isolating novel exploits in a MongoDB native TTL index (`expireAfterSeconds: 0`) until a human promotes them via `gate.promote()` or `npx immunogate studio`.
 
 ## 📚 Documentation & Live Interactive Sandbox
-- **Live Playground & Dev Studio:** https://vibeshield-eight.vercel.app
+- **Live Playground & Dev Studio:** https://immunogate.vercel.app
 - **Full Documentation, Security Model & Examples:** https://github.com/BenTsai0212/immunogate

@@ -3,7 +3,7 @@
 [![CI](https://github.com/BenTsai0212/immunogate/actions/workflows/ci.yml/badge.svg)](https://github.com/BenTsai0212/immunogate/actions/workflows/ci.yml)
 [![npm](https://img.shields.io/npm/v/immunogate?color=00ED64&style=flat-square&logo=npm)](https://www.npmjs.com/package/immunogate)
 [![Built for MongoDB Atlas](https://img.shields.io/badge/Built_for-MongoDB_Atlas-00684A?style=flat-square&logo=mongodb)](https://www.mongodb.com/atlas)
-[![Live Playground](https://img.shields.io/badge/Live_Playground-Try_Now-00ED64?style=flat-square&logo=vercel)](https://vibeshield-eight.vercel.app)
+[![Live Playground](https://img.shields.io/badge/Live_Playground-immunogate.vercel.app-00ED64?style=flat-square&logo=vercel)](https://immunogate.vercel.app)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue?style=flat-square)](./LICENSE)
 
 > **A 5-line, BYO-MongoDB Atlas security middleware, interactive CLI, and continuous Red-Team Studio for TypeScript / Next.js RAG & AI apps.**  
@@ -107,9 +107,9 @@ Continuously run OWASP Red-Team suites against your project, toggle Gate 1/2/3 p
 ## 🎮 Live Interactive Sandbox & Starship Defense Grid
 
 Want to try ImmunoGate without installing anything first?
-- **Starship X-Ray Playground**: https://vibeshield-eight.vercel.app
-- **Developer Red-Team Studio Mode**: https://vibeshield-eight.vercel.app/?mode=studio
-- **Mobile Red-Team Raid**: https://vibeshield-eight.vercel.app/raid
+- **Starship X-Ray Playground**: https://immunogate.vercel.app
+- **Developer Red-Team Studio Mode**: https://immunogate.vercel.app/?mode=studio
+- **Mobile Red-Team Raid**: https://immunogate.vercel.app/raid
 
 ---
 
