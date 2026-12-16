@@ -3,38 +3,42 @@
 import React, { useCallback, useEffect, useState } from "react";
 import type { AtlasCollectionKey } from "./AtlasExplorerModal";
 
-interface CollectionMeta {
-  key: AtlasCollectionKey;
-  label: string;
+interface CollectionBucket {
   count: number;
-  purposeEn: string;
-  purposeZh: string;
+  desc: string;
+  docs: Array<Record<string, unknown>>;
 }
 
-interface CollectionsResponse {
-  database: string;
-  selected: AtlasCollectionKey;
-  collections: CollectionMeta[];
-  documents: Array<Record<string, unknown>>;
-  fetchedAt: string;
+interface CollectionsApiResponse {
+  live?: boolean;
+  database?: string;
+  latencyMs?: number;
+  fetchedAt?: string;
+  collections?: Partial<Record<AtlasCollectionKey, CollectionBucket>>;
   error?: string;
 }
+
+const COLLECTION_ORDER: Array<{ key: AtlasCollectionKey; label: string }> = [
+  { key: "immune_memory", label: "immune_memory" },
+  { key: "quarantine_patterns", label: "quarantine_patterns" },
+  { key: "enterprise_docs", label: "enterprise_docs" },
+  { key: "guardrail_policies", label: "guardrail_policies" },
+  { key: "attack_events", label: "attack_events" },
+];
 
 export default function AtlasInlineInspector({ lang }: { lang: "en" | "zh" }) {
   const isZh = lang === "zh";
   const [selected, setSelected] = useState<AtlasCollectionKey>("immune_memory");
-  const [data, setData] = useState<CollectionsResponse | null>(null);
+  const [data, setData] = useState<CollectionsApiResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
-  const load = useCallback(async (col: AtlasCollectionKey) => {
+  const load = useCallback(async () => {
     setLoading(true);
     setErr(null);
     try {
-      const res = await fetch(`/api/collections?col=${encodeURIComponent(col)}`, {
-        cache: "no-store",
-      });
-      const json = (await res.json()) as CollectionsResponse;
+      const res = await fetch("/api/collections", { cache: "no-store" });
+      const json = (await res.json()) as CollectionsApiResponse;
       if (!res.ok || json.error) {
         setErr(json.error || `HTTP ${res.status}`);
         return;
@@ -48,80 +52,89 @@ export default function AtlasInlineInspector({ lang }: { lang: "en" | "zh" }) {
   }, []);
 
   useEffect(() => {
-    void load(selected);
-  }, [selected, load]);
+    void load();
+  }, [load]);
+
+  const activeBucket = data?.collections?.[selected];
+  const docs = Array.isArray(activeBucket?.docs) ? activeBucket.docs : [];
 
   return (
     <div className="rounded-2xl bg-[var(--card)] border border-[var(--border)] overflow-hidden">
-      <div className="px-4 py-3 border-b border-[var(--border)] bg-[var(--content)] flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <span className="text-base">🍃</span>
-          <div>
-            <div className="font-bold text-sm text-white">
-              {isZh ? "MongoDB Atlas 即時集合透視（唯讀）" : "MongoDB Atlas Live Collection Inspector (Read-Only)"}
-            </div>
-            <div className="font-mono text-[11px] text-slate-400">
-              Cluster0 › {data?.database || "vibeshield"} › {selected}
-            </div>
+      <div className="px-4 py-3 border-b border-[var(--border)] bg-[#041c28] flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <div className="font-bold text-sm text-white">
+            {isZh
+              ? "MongoDB Atlas 即時集合透視（唯讀）"
+              : "MongoDB Atlas Live Collection Inspector (Read-Only)"}
+          </div>
+          <div className="font-mono text-[11px] text-[var(--muted-foreground)]">
+            Cluster0 › {data?.database || "vibeshield"} › {selected}
+            {typeof data?.latencyMs === "number" ? ` · ${data.latencyMs}ms` : ""}
           </div>
         </div>
         <button
           type="button"
-          onClick={() => void load(selected)}
+          onClick={() => void load()}
           disabled={loading}
-          className="px-3 py-1.5 rounded-lg bg-[var(--card)] border border-[var(--border)] text-xs font-mono text-slate-200 hover:border-emerald-400/60 cursor-pointer disabled:opacity-50"
+          className="px-3 py-1.5 rounded-lg bg-[#082331] border border-[var(--border)] text-xs font-mono text-slate-200 hover:border-[#00ED64]/60 cursor-pointer disabled:opacity-50"
         >
-          {loading ? "Syncing..." : "↻ Refresh"}
+          {loading ? (isZh ? "同步中..." : "Syncing...") : isZh ? "↻ 重新整理" : "↻ Refresh"}
         </button>
       </div>
 
-      {/* Collection Tabs */}
-      <div className="px-4 py-2.5 border-b border-[var(--border)] flex flex-wrap gap-1.5 bg-[#070d1b]">
-        {(
-          data?.collections || [
-            { key: "immune_memory" as const, label: "immune_memory", count: 0 },
-            { key: "quarantine_patterns" as const, label: "quarantine_patterns", count: 0 },
-            { key: "enterprise_docs" as const, label: "enterprise_docs", count: 0 },
-            { key: "guardrail_policies" as const, label: "guardrail_policies", count: 0 },
-            { key: "attack_events" as const, label: "attack_events", count: 0 },
-          ]
-        ).map((col) => (
-          <button
-            key={col.key}
-            type="button"
-            onClick={() => setSelected(col.key)}
-            className={
-              selected === col.key
-                ? "px-3 py-1 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-mono text-xs font-bold cursor-pointer"
-                : "px-3 py-1 rounded-lg bg-[var(--card)] border border-[var(--border)] text-slate-300 hover:text-white font-mono text-xs cursor-pointer"
-            }
-          >
-            {col.label} ({col.count})
-          </button>
-        ))}
+      {/* Collection Tabs (Instant client-side switch across all 5 fetched collections) */}
+      <div className="px-4 py-2.5 border-b border-[var(--border)] flex flex-wrap gap-1.5 bg-[#031924]">
+        {COLLECTION_ORDER.map((col) => {
+          const count = data?.collections?.[col.key]?.count ?? 0;
+          return (
+            <button
+              key={col.key}
+              type="button"
+              onClick={() => setSelected(col.key)}
+              className={
+                selected === col.key
+                  ? "px-3 py-1 rounded-lg bg-[#00ED64] text-[#001E2B] font-mono text-xs font-bold cursor-pointer"
+                  : "px-3 py-1 rounded-lg bg-[#082331] border border-[var(--border)] text-slate-300 hover:text-white font-mono text-xs cursor-pointer"
+              }
+            >
+              {col.label} ({count})
+            </button>
+          );
+        })}
       </div>
+
+      {activeBucket?.desc && (
+        <div className="px-4 py-2 border-b border-[var(--border)] bg-[#041c28]/70 font-mono text-[11px] text-[#00ED64]/85">
+          {activeBucket.desc}
+        </div>
+      )}
 
       <div className="p-4 space-y-2.5 max-h-[420px] overflow-y-auto">
         {err && (
           <div className="rounded-xl bg-rose-950/50 border border-rose-500/40 px-3 py-2 text-xs text-rose-200">
-            ⚠️ {err}
+            {err}
           </div>
         )}
-        {!loading && data && data.documents.length === 0 && (
+        {loading && !data && (
+          <div className="text-center py-8 text-xs text-slate-400 font-mono">
+            {isZh ? "正在讀取 MongoDB Atlas 集合..." : "Loading live MongoDB Atlas collections..."}
+          </div>
+        )}
+        {!loading && data && docs.length === 0 && (
           <div className="text-center py-8 text-xs text-slate-400 font-mono">
             {isZh ? "目前此集合內無文件" : "Collection is currently empty."}
           </div>
         )}
-        {data?.documents.map((doc, idx) => (
+        {docs.map((doc, idx) => (
           <div
             key={String(doc._id || idx)}
-            className="rounded-xl bg-[var(--content)] border border-[var(--border)] p-3 space-y-1.5"
+            className="rounded-xl bg-[#031924] border border-[var(--border)] p-3 space-y-1.5"
           >
             <div className="flex items-center justify-between gap-2 font-mono text-[11px]">
-              <span className="text-emerald-300 font-bold">_id: {String(doc._id || idx)}</span>
+              <span className="text-[#00ED64] font-bold">_id: {String(doc._id || idx)}</span>
               {typeof doc.promoted_by === "string" && (
-                <span className="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 text-[10px]">
-                  {doc.promoted_by === "baseline_seed" ? "baseline_seed" : `✨ ${doc.promoted_by}`}
+                <span className="px-2 py-0.5 rounded bg-[#00ED64]/12 text-[#b7ffd2] text-[10px]">
+                  {doc.promoted_by}
                 </span>
               )}
             </div>
