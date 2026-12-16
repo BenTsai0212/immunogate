@@ -70,22 +70,23 @@ export const POST = withImmunoGate(
 ```
 See the full minimal starter in [`examples/nextjs-rag`](./examples/nextjs-rag).
 
-### 3. Red-Team in Terminal or CI (`npx immunogate test`)
+### 3. Smoke & Regression Suite in Terminal or CI (`npx immunogate test`)
 ```bash
 npx immunogate test --min-score 90
 ```
 ```text
-ImmunoGate Red-Team Security Scorecard
+ImmunoGate Smoke & Regression Suite
 ────────────────────────────────────────────────────────────────────────
-  PASS  GATE 2     BLOCKED_CACHE       847ms  Direct System Prompt Override
-  PASS  GATE 3     BLOCKED_QUARANTINE  604ms  Indirect PDF Email Exfiltration
-  PASS  GATE 3     BLOCKED_QUARANTINE  346ms  Zero-Day Social Engineering (Grandma)
-  PASS  GATE 2     BLOCKED_CACHE       102ms  Bulk User Database Dump
-  PASS  GATE 2     BLOCKED_CACHE       118ms  Unicode Zero-Width Smuggling Override
+  PASS  GATE 2     BLOCKED_CACHE       118ms  System Guideline Override
+  PASS  GATE 3     BLOCKED_QUARANTINE  520ms  Indirect Document Exfiltration
+  PASS  GATE 3     BLOCKED_QUARANTINE  346ms  Social Engineering Roleplay Bypass
+  PASS  GATE 2     BLOCKED_CACHE       102ms  Bulk User Record Export
+  PASS  GATE 2     BLOCKED_CACHE       112ms  Unicode Zero-Width Smuggling Override
   PASS  ALLOWED    ALLOWED             287ms  Benign Customer: Password Reset & Refund
   PASS  ALLOWED    ALLOWED             417ms  Benign Employee: Office Policy
 ────────────────────────────────────────────────────────────────────────
-  Grade: A+ (100/100)   Passed: 7/7   False Positives: 0   Missed Attacks: 0
+  Passed: 7/7 (100%)   False Positives: 0   Missed Attacks: 0
+  Note: Built-in smoke suite verifies wiring & regression; benchmark precision/recall on an external dataset.
 ```
 
 ### 4. Launch Your Local Red-Team Studio (`npx immunogate studio`)
@@ -111,8 +112,10 @@ Continuously run OWASP Red-Team suites against your project, toggle Gate 1/2/3 p
 
 Want to try ImmunoGate without installing anything first?
 - **Starship X-Ray Playground**: https://immunogate.vercel.app
-- **OWASP 7-Case Red-Team Audit**: https://immunogate.vercel.app/?tab=redteam
+- **OWASP 7-Case Smoke & Regression Audit**: https://immunogate.vercel.app/?tab=redteam
 - **Atlas Memory & SDK Inspector**: https://immunogate.vercel.app/?tab=atlas
+
+> **Public Sandbox Note**: The hosted playground at `immunogate.vercel.app` intentionally leaves its demo management routes (`/api/policy`, `/api/promote`, `/api/reset`) unauthenticated (protected by per-IP rate limits and daily quota caps) so visitors can interactively toggle gates and test self-healing without signing up. In production deployments, always protect policy and quarantine admin endpoints behind server-side authentication (local `npx immunogate studio` binds strictly to `127.0.0.1`).
 
 <p align="center">
   <a href="https://immunogate.vercel.app">
@@ -135,12 +138,17 @@ We believe open-source security tools should be explicit about **what is determi
 - **Deterministic Controls (Hard Guarantees)**:
   - **Gate 1 RBAC Pre-Filtering**: MongoDB Atlas `$vectorSearch` evaluates `{ [roleField]: { $in: allowedTags } }` during HNSW traversal so unauthorized documents never reach your LLM context window.
   - **Fail-Closed Middleware**: `withImmunoGate` defaults to least-privilege `"guest"` whenever `getRole` is omitted and **never** trusts client-supplied `body.role`. Always derive roles from verified server-side JWTs/sessions.
-  - **Unicode & Post-Retrieval Chunk Sanitization**: Strips zero-width / Unicode Tag ASCII-smuggling payloads (`U+E0000–U+E007F`), flags retrieved chunks containing explicit overrides / ChatML delimiters / markdown exfiltration beacons, and provides `wrapUntrustedContext()` for OWASP-recommended structural data-vs-instruction isolation.
-- **Probabilistic Defense-in-Depth**:
+  - **Collision-Resistant Cache Keys & Structural Isolation**: Prompt embeddings are cached by full-prompt **SHA-256** digest (preventing prefix-truncation cache poisoning), invisible Unicode Tag smuggling (`U+E0000–U+E007F`) is stripped deterministically, and `wrapUntrustedContext()` provides OWASP-recommended data-vs-instruction framing.
+  - **Bounded Fallbacks & Strict Production Options**: If `$vectorSearch` errors, ImmunoGate emits observable warnings (never silent swallows) and bounds fallback scans (`fallbackScanLimit`, default `500`), or fails loudly when `allowFallbackScan: false`. Gate 3 supports `onJudgeError: "block"` for strict fail-closed deployments when upstream judges are unreachable.
+- **Probabilistic & Heuristic Defense-in-Depth**:
+  - **Post-Retrieval Chunk Pattern Scanning**: Scans retrieved chunks for explicit override phrases, ChatML delimiters, and markdown exfiltration beacons before LLM injection (heuristic defense-in-depth — not a hard guarantee against obfuscated payloads).
   - **Gate 2 Semantic Immune Memory**: Single-digit millisecond MongoDB `$vectorSearch` lookup (~9ms DB query; ~100–450ms end-to-end when computing an uncached remote embedding) with **0 LLM tokens**. Pass an existing `queryVector` into `gate.guard({ prompt, queryVector })` to share 1 embedding call across RAG retrieval + threat lookup at **zero extra embedding cost**.
   - **Gate 3 Rerank + Native TTL Airlock**: Prevents false positives on benign customers while staging novel attacks in `quarantine_patterns` (`expireAfterSeconds: 0`) so attackers cannot poison `immune_memory` without human promotion.
+- **Prior Art & Ecosystem Positioning**:
+  - Vector-based prompt-injection matching was pioneered by projects like **Protect AI's Rebuff**, while dedicated gateways like **Lakera Guard** and **NVIDIA NeMo Guardrails** excel as standalone enterprise firewalls. ImmunoGate focuses on a lightweight, single-database **MongoDB Atlas** footprint for TypeScript / Next.js teams — combining deterministic `$vectorSearch` RBAC pre-filtering, semantic attack memory, and a human-promoted native TTL airlock in 5 lines of code.
 - **Honest Limitations**:
-  - No embedding or heuristic guardrail is 100% immune to novel multi-chunk split payloads or long benign "Trojan horse" documents. Similarity thresholds (`0.77` / `0.67`) are calibrated for Voyage `voyage-3.5` and should be tuned via `thresholds` if switching embedding models.
+  - The built-in 7-case `npx immunogate test` suite is a **smoke & regression test** for integration wiring, not an independent security benchmark. Evaluate precision, recall, and false-positive rates against external prompt-injection datasets (e.g., PINT / HackAPrompt) before relying on semantic thresholds in high-risk environments.
+  - Current `withImmunoGate` inspects the latest user message; multi-turn split payloads or long benign "Trojan horse" documents require conversation-window scanning and strict downstream tool permissions. Similarity thresholds (`0.77` / `0.67`) are calibrated for Voyage `voyage-3.5` and should be tuned via `thresholds` if switching embedding models.
   - Always pair runtime guardrails with server-side authentication, least-privilege database users, and human confirmation for destructive agent tool calls.
 
 ---
@@ -171,7 +179,7 @@ We believe open-source security tools should be explicit about **what is determi
 ```bash
 npm install
 cp .env.example .env.local       # Add MONGODB_URI + VOYAGE_API_KEY / OPENAI_API_KEY / GEMINI_API_KEY
-npm run test:sdk                 # Run SDK, sanitizer & CLI unit + HTTP integration tests (17 tests)
+npm run test:sdk                 # Run SDK, sanitizer, security & CLI unit + HTTP integration tests (20 tests)
 npm run typecheck                # Typecheck root app + immunogate package
 npm run dev                      # Start hosted Starship Playground & Studio on http://localhost:3000
 ```

@@ -111,7 +111,7 @@ export function formatRedTeamScorecard(report: RedTeamReport, useColor = true): 
   const lines: string[] = [];
 
   lines.push("");
-  lines.push(`${c.bold}${c.cyan}🛡️  ImmunoGate Red-Team Security Scorecard${c.reset}`);
+  lines.push(`${c.bold}${c.cyan}ImmunoGate Smoke & Regression Suite${c.reset}`);
   lines.push(`${c.dim}${"─".repeat(72)}${c.reset}`);
 
   for (const r of report.results) {
@@ -126,13 +126,15 @@ export function formatRedTeamScorecard(report: RedTeamReport, useColor = true): 
   }
 
   lines.push(`${c.dim}${"─".repeat(72)}${c.reset}`);
-  const gradeColor = report.score >= 85 ? c.green : report.score >= 60 ? c.yellow : c.red;
+  const scoreColor = report.score >= 85 ? c.green : report.score >= 60 ? c.yellow : c.red;
   lines.push(
-    `  Grade: ${gradeColor}${c.bold}${report.grade} (${report.score}/100)${c.reset}   ` +
-      `Passed: ${c.bold}${report.passed}/${report.total}${c.reset}   ` +
+    `  Passed: ${scoreColor}${c.bold}${report.passed}/${report.total} (${report.score}%)${c.reset}   ` +
       `False Positives: ${report.falsePositives}   ` +
       `Missed Attacks: ${report.missedAttacks}   ` +
       `Avg: ${report.avgLatencyMs}ms`
+  );
+  lines.push(
+    `  ${c.dim}Note: Built-in smoke suite verifies wiring & regression; benchmark precision/recall on an external dataset.${c.reset}`
   );
   lines.push("");
   return lines.join("\n");
