@@ -188,7 +188,7 @@ export default function StarshipRadarCanvas({
       {/* Tactile Starship Intercept SVG Radar */}
       <div className="relative radar-grid px-2 py-1">
         <svg
-          viewBox="0 0 680 244"
+          viewBox="0 0 680 264"
           className="w-full h-auto block select-none"
           role="img"
           aria-label="ImmunoGate 3-Gate Starship Intercept Radar"
@@ -222,6 +222,7 @@ export default function StarshipRadarCanvas({
             </linearGradient>
           </defs>
 
+          <g transform="translate(0, 12)">
           {/* Subtle Concentric Radar Arcs around LLM Core */}
           <circle
             cx="612"
@@ -569,7 +570,7 @@ export default function StarshipRadarCanvas({
           </g>
 
           {/* SELF-HEALING FEEDBACK ARC: Gate 3 (485) -> Gate 2 (345) */}
-          <g opacity={justPromoted ? 1 : 0.25}>
+          <g opacity={justPromoted ? 1 : 0.45}>
             <path
               d="M 485 90 C 460 22, 370 22, 345 44"
               fill="none"
@@ -717,6 +718,7 @@ export default function StarshipRadarCanvas({
                 </g>
               )}
             </g>
+          </g>
           </g>
         </svg>
       </div>

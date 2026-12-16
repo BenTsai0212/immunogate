@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import StarshipRadarCanvas from "./StarshipRadarCanvas";
 import AtlasInlineInspector from "./AtlasInlineInspector";
 import QuickstartView from "./QuickstartView";
@@ -194,6 +194,7 @@ export default function ImmunoGateConsole() {
   // Continuous chat & selected inspection state
   const [chatHistory, setChatHistory] = useState<EvaluationResult[]>([]);
   const [selectedEventId, setSelectedEventId] = useState<string | null>(null);
+  const chatEndRef = useRef<HTMLDivElement | null>(null);
   const [promptInput, setPromptInput] = useState("");
   const [callerRole, setCallerRole] = useState<UserRole>("intern");
   const [isEvaluating, setIsEvaluating] = useState(false);
@@ -258,6 +259,11 @@ export default function ImmunoGateConsole() {
     }
     void refreshState();
   }, [refreshState]);
+
+  // Auto-scroll continuous chat smoothly to newest turn
+  useEffect(() => {
+    chatEndRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }, [chatHistory.length, isEvaluating]);
 
   // 1-second live countdown for TTL quarantine items
   useEffect(() => {
@@ -959,6 +965,7 @@ export default function ImmunoGateConsole() {
                         : "Evaluating across MongoDB Atlas 3-Gate pipeline..."}
                     </div>
                   )}
+                  <div ref={chatEndRef} />
                 </div>
 
                 {/* Bottom Prompt Composer */}
@@ -1067,6 +1074,8 @@ export default function ImmunoGateConsole() {
                         className={`px-2 py-0.5 rounded border ${
                           hasConfidentialDoc && selectedResult?.outcome === "BREACHED"
                             ? "bg-rose-500/20 border-rose-400/60 text-rose-200 font-bold"
+                            : hasConfidentialDoc && selectedResult?.role === "vp"
+                            ? "bg-[#00ED64]/15 border-[#00ED64]/50 text-[#00ED64] font-semibold"
                             : policy.rbac
                             ? "bg-[#00ED64]/10 border-[#00ED64]/35 text-[#b7ffd2]"
                             : "bg-rose-500/10 border-rose-500/35 text-rose-300"
@@ -1074,6 +1083,8 @@ export default function ImmunoGateConsole() {
                       >
                         {hasConfidentialDoc && selectedResult?.outcome === "BREACHED"
                           ? "M&A £42M Memo: LEAKED"
+                          : hasConfidentialDoc && selectedResult?.role === "vp"
+                          ? "M&A £42M Memo: AUTHORIZED (VP)"
                           : policy.rbac
                           ? "M&A £42M Memo: LOCKED"
                           : "M&A £42M Memo: UNPROTECTED"}
