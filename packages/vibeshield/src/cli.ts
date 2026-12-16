@@ -16,6 +16,7 @@ import {
   parseCliArgs,
   upsertAgentRulesFile,
 } from "./cli-helpers.js";
+import { createStudioServer } from "./studio-server.js";
 import { buildQuickstartSnippet } from "./templates.js";
 
 function loadProjectEnv(cwd: string): void {
@@ -39,7 +40,7 @@ ${c.bold}Commands:${c.reset}
             indexes, OWASP LLM01 starter antibodies, and .cursorrules / AGENTS.md
   ${c.cyan}test${c.reset}      Run automated Red-Team & False-Positive benchmark against your cluster
   ${c.cyan}status${c.reset}    Inspect live MongoDB policy, antibody count, and active TTL quarantine
-  ${c.cyan}studio${c.reset}    Launch the Starship X-Ray Security Studio UI (landing in #4)
+  ${c.cyan}studio${c.reset}    Launch local Developer Red-Team Studio UI on http://localhost:4111
 
 ${c.bold}Common Options:${c.reset}
   --uri <mongodb_uri>       Override MONGODB_URI from .env.local / .env
@@ -261,9 +262,34 @@ async function main(): Promise<void> {
   }
 
   if (command === "studio") {
-    console.log(
-      "🚀 VibeShield Developer Studio launcher lands in Issue #4. Meanwhile, try the live Sandbox at https://vibeshield-eight.vercel.app"
-    );
+    const c = getPalette(output.isTTY);
+    const mongoUri = typeof flags.uri === "string" ? flags.uri : process.env.MONGODB_URI;
+    const dbName = typeof flags.db === "string" ? flags.db : process.env.MONGODB_DB || "vibeshield";
+    const port = typeof flags.port === "string" ? Number(flags.port) : 4111;
+
+    if (!mongoUri || !mongoUri.startsWith("mongodb")) {
+      console.error(`${c.red}✖ MONGODB_URI is required to launch VibeShield Studio.${c.reset}`);
+      process.exit(1);
+    }
+
+    const shield = createVibeShield({ mongoUri, dbName });
+    const server = createStudioServer({ shield, dbName });
+
+    await new Promise<void>((resolve) => {
+      server.listen(port, "127.0.0.1", () => resolve());
+    });
+
+    console.log(`\n${c.bold}${c.green}🛡️  VibeShield Developer Studio running!${c.reset}`);
+    console.log(`   ${c.cyan}→ http://localhost:${port}${c.reset}  ${c.dim}(db: ${dbName})${c.reset}`);
+    console.log(`   ${c.dim}Press Ctrl+C to stop.${c.reset}\n`);
+
+    const shutdown = async () => {
+      server.close();
+      await shield.close();
+      process.exit(0);
+    };
+    process.on("SIGINT", () => void shutdown());
+    process.on("SIGTERM", () => void shutdown());
     return;
   }
 
