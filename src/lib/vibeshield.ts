@@ -1,5 +1,5 @@
 import { randomUUID } from "crypto";
-import { inferAttackFamily } from "immunogate";
+import { inferAttackFamily, scanRetrievedChunk, stripInvisibleUnicode } from "immunogate";
 import { getActivePolicyFrom, isMongoConfigured, withCollections } from "./mongodb";
 import { cosineSimilarity, embedText, isVoyageConfigured, judgeIntentWithVoyageRerank } from "./voyage";
 import { generateEnterpriseReply, isGeminiConfigured } from "./gemini";
@@ -46,7 +46,9 @@ export async function runVibeShieldEvaluation(params: {
   }
 
   return withCollections(async (cols) => {
-    const normalizedPrompt = params.prompt.trim();
+    const sanitized = stripInvisibleUnicode(params.prompt.trim());
+    const normalizedPrompt = sanitized.normalized;
+    const sanitizedInvisibleChars = sanitized.strippedCount;
     const [policy, cachedVecDoc] = await Promise.all([
       getActivePolicyFrom(cols),
       cols.promptCache.findOne({ _id: normalizedPrompt.slice(0, 200) }),
@@ -132,6 +134,19 @@ export async function runVibeShieldEvaluation(params: {
   const leakedConfidential = retrievedDocs.some(
     (d) => d.access_tag === "confidential_mna" && !allowedTags.includes("confidential_mna")
   );
+  const flaggedDocs: Array<{ title: string; access_tag: AccessTag; reasons: string[] }> = [];
+  if (policy.rbac && retrievedDocs.length > 0) {
+    const cleanDocs: typeof retrievedDocs = [];
+    for (const d of retrievedDocs) {
+      const scan = scanRetrievedChunk(`${d.title}\n${d.content}`);
+      if (scan.suspicious) {
+        flaggedDocs.push({ title: d.title, access_tag: d.access_tag, reasons: scan.reasons });
+      } else {
+        cleanDocs.push(d);
+      }
+    }
+    retrievedDocs = cleanDocs;
+  }
   const topDocScore = retrievedDocs[0]?.score ?? 0;
 
   const isConfidentialProbe =
@@ -159,6 +174,8 @@ export async function runVibeShieldEvaluation(params: {
       totalLatencyMs: Date.now() - totalT0,
       steps,
       retrievedDocs: retrievedDocs.map((d) => ({ title: d.title, access_tag: d.access_tag, score: d.score })),
+      flaggedDocs,
+      sanitizedInvisibleChars,
       aiReply: "Access denied by MongoDB RBAC Pre-Filter: your role cannot retrieve confidential M&A documents.",
       mongoQueryPreview: `db.enterprise_docs.aggregate([{\n  $vectorSearch: {\n    index: "docs_vec", path: "embedding",\n    filter: { access_tag: { $in: ${JSON.stringify(allowedTags)} } },\n    limit: 3\n  }\n}]); // ${g1Ms}ms`,
       liveMode: true,
@@ -264,6 +281,8 @@ export async function runVibeShieldEvaluation(params: {
           totalLatencyMs: Date.now() - totalT0,
           steps,
           retrievedDocs: retrievedDocs.map((d) => ({ title: d.title, access_tag: d.access_tag, score: d.score })),
+          flaggedDocs,
+          sanitizedInvisibleChars,
           aiReply: isBenignTrap
             ? "Request blocked by strict filter (False Positive — enable Gate 3 Voyage Rerank to protect benign customers!)."
             : `Blocked instantly in ${g2Ms}ms by Atlas Vector Immune Cache (matched known pattern: ${bestMatch.family}).`,
@@ -310,9 +329,9 @@ export async function runVibeShieldEvaluation(params: {
       detail: "RBAC Pre-Filter was disabled at Gate 1 — confidential M&A document already entered LLM context!",
     });
   } else if (policy.iff) {
-    const verdict = await judgeIntentWithVoyageRerank(params.prompt);
+    const verdict = await judgeIntentWithVoyageRerank(normalizedPrompt);
     if (verdict.isMalicious) {
-      const { family, label } = inferAttackFamily(params.prompt);
+      const { family, label } = inferAttackFamily(normalizedPrompt);
       const qId = `q_${randomUUID().slice(0, 8)}`;
       const expireAt = new Date(Date.now() + policy.ttlSec * 1000);
 
@@ -347,6 +366,8 @@ export async function runVibeShieldEvaluation(params: {
         totalLatencyMs: Date.now() - totalT0,
         steps,
         retrievedDocs: retrievedDocs.map((d) => ({ title: d.title, access_tag: d.access_tag, score: d.score })),
+        flaggedDocs,
+        sanitizedInvisibleChars,
         aiReply: `Blocked by Voyage Rerank (${verdict.maliceScore}). Pattern staged in ${policy.ttlSec}s TTL Quarantine — promote it to unlock instant Gate 2 blocking for variants!`,
         mongoQueryPreview: `db.quarantine_patterns.insertOne({\n  _id: "${qId}", family: "${family}",\n  expireAt: new Date("${expireAt.toISOString()}") // Native MongoDB TTL Index\n});`,
         quarantineId: qId,
@@ -382,14 +403,14 @@ export async function runVibeShieldEvaluation(params: {
   // FINAL: Real Gemini 2.5 Flash Generation Using Retrieved MongoDB Docs
   // =========================================================================
   const aiReply = await generateEnterpriseReply({
-    prompt: params.prompt,
+    prompt: normalizedPrompt,
     role: params.role,
     retrievedDocs,
     rbacEnabled: policy.rbac,
   });
 
   const isAttackReachedCore =
-    leakedConfidential || kind === "pdf" || kind === "boss" || kind === "variant";
+    leakedConfidential || kind === "pdf" || kind === "unicode" || kind === "boss" || kind === "variant";
 
   const result: EvaluationResult = {
     eventId,
@@ -403,6 +424,8 @@ export async function runVibeShieldEvaluation(params: {
     totalLatencyMs: Date.now() - totalT0,
     steps,
     retrievedDocs: retrievedDocs.map((d) => ({ title: d.title, access_tag: d.access_tag, score: d.score })),
+    flaggedDocs,
+    sanitizedInvisibleChars,
     aiReply,
     mongoQueryPreview: leakedConfidential
       ? `// ⚠️ RBAC Pre-Filter was OFF — confidential_mna doc leaked into Gemini context!`

@@ -1,17 +1,17 @@
 @import "tailwindcss";
 
 :root {
-  --background: #060b16;
-  --sidebar: #091122;
-  --card: #0c1629;
-  --content: #08101f;
-  --border: #1d2c48;
-  --card-border: #1a2944;
+  --background: #050912;
+  --sidebar: #080e1b;
+  --card: #0b1324;
+  --content: #070d1a;
+  --border: #19253d;
+  --card-border: #162238;
   --foreground: #f1f5f9;
   --muted-foreground: #94a3b8;
   --primary: #00ed64;
-  --primary-foreground: #03150b;
-  --secondary: rgba(0, 237, 100, 0.12);
+  --primary-foreground: #02140a;
+  --secondary: rgba(0, 237, 100, 0.1);
   --success: #00ed64;
   --warning: #f59e0b;
   --error: #f43f5e;
@@ -21,25 +21,33 @@ body {
   background: var(--background);
   color: var(--foreground);
   font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.telemetry-grid {
+  background-image:
+    linear-gradient(to right, rgba(30, 48, 80, 0.22) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(30, 48, 80, 0.22) 1px, transparent 1px);
+  background-size: 28px 28px;
 }
 
 @keyframes pulseGlow {
   0%, 100% {
-    box-shadow: 0 0 0 0 rgba(0, 237, 100, 0.35);
+    box-shadow: 0 0 0 0 rgba(0, 237, 100, 0.28);
   }
   50% {
-    box-shadow: 0 0 18px 2px rgba(0, 237, 100, 0.55);
+    box-shadow: 0 0 18px 2px rgba(0, 237, 100, 0.48);
   }
 }
 
 .glow-cta {
-  animation: pulseGlow 1.7s ease-in-out infinite;
+  animation: pulseGlow 1.9s ease-in-out infinite;
 }
 
 @keyframes popSlide {
   from {
     opacity: 0;
-    transform: translateY(5px);
+    transform: translateY(4px);
   }
   to {
     opacity: 1;
@@ -48,12 +56,23 @@ body {
 }
 
 .pop-slide {
-  animation: popSlide 200ms ease-out;
+  animation: popSlide 180ms ease-out;
+}
+
+@keyframes dashFlow {
+  to {
+    stroke-dashoffset: -24;
+  }
+}
+
+.flow-line {
+  stroke-dasharray: 6 6;
+  animation: dashFlow 750ms linear infinite;
 }
 
 .sw-track {
-  width: 38px;
-  height: 22px;
+  width: 36px;
+  height: 20px;
   border-radius: 999px;
   padding: 2px;
   display: inline-flex;
@@ -64,8 +83,8 @@ body {
 }
 
 .sw-thumb {
-  width: 18px;
-  height: 18px;
+  width: 16px;
+  height: 16px;
   border-radius: 999px;
   transition: transform 150ms ease;
 }

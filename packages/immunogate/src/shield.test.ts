@@ -288,8 +288,8 @@ test("antibody & quarantine management + runRedTeam() scorecard", async () => {
   assert.equal((await shield.listAntibodies()).length, 1);
 
   const report = await shield.runRedTeam();
-  assert.equal(report.total, 6);
-  assert.equal(report.passed, 6);
+  assert.equal(report.total, 7);
+  assert.equal(report.passed, 7);
   assert.equal(report.score, 100);
   assert.equal(report.grade, "A+");
   assert.equal(report.falsePositives, 0);

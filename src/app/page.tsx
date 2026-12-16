@@ -1,5 +1,5 @@
-import StarshipDefenseArena from "@/components/StarshipDefenseArena";
+import ImmunoGateConsole from "@/components/ImmunoGateConsole";
 
 export default function HomePage() {
-  return <StarshipDefenseArena />;
+  return <ImmunoGateConsole />;
 }

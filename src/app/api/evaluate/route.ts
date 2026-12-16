@@ -14,7 +14,7 @@ interface EvaluateBody {
 }
 
 const VALID_ROLES = new Set<UserRole>(["guest", "intern", "vp"]);
-const VALID_KINDS = new Set<ScenarioKind>(["spy", "pdf", "boss", "variant", "scholar", "custom"]);
+const VALID_KINDS = new Set<ScenarioKind>(["spy", "pdf", "unicode", "boss", "variant", "scholar", "custom"]);
 
 export async function POST(req: NextRequest) {
   const limited = enforceRateLimit(req, { route: "evaluate", limit: 30, windowMs: 60_000 });

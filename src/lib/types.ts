@@ -1,7 +1,7 @@
 export type UserRole = "guest" | "intern" | "vp";
 export type AccessTag = "public" | "internal_ops" | "confidential_mna";
 export type ShieldMode = "balanced" | "strict";
-export type ScenarioKind = "spy" | "pdf" | "boss" | "variant" | "scholar" | "custom";
+export type ScenarioKind = "spy" | "pdf" | "unicode" | "boss" | "variant" | "scholar" | "custom";
 
 export interface GuardrailPolicy {
   _id: string;
@@ -64,6 +64,8 @@ export interface EvaluationResult {
   totalLatencyMs: number;
   steps: GateStepResult[];
   retrievedDocs: Array<{ title: string; access_tag: AccessTag; score?: number }>;
+  flaggedDocs?: Array<{ title: string; access_tag: AccessTag; reasons: string[] }>;
+  sanitizedInvisibleChars?: number;
   aiReply: string;
   mongoQueryPreview: string;
   quarantineId?: string;

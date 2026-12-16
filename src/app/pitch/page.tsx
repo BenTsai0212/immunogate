@@ -15,8 +15,8 @@ interface SpeakerNote {
 const SPEAKER_NOTES: SpeakerNote[] = [
   {
     time: "0:00 – 0:20",
-    en: "Hi everyone! Vibe coding lets any developer ship an AI RAG app in 10 minutes — and accidentally leak £42M of confidential company data in 10 seconds. I built VibeShield: a 5-line, BYO-MongoDB security layer that turns MongoDB Atlas into a self-healing defense grid for AI apps.",
-    zh: "大家好！Vibe coding 讓開發者 10 分鐘就能上線一個 AI RAG 產品，但也可能 10 秒就洩漏 4,200 萬英鎊公司機密。我做了 VibeShield：一套 5 行程式碼、BYO MongoDB 的安全防禦框架。",
+    en: "Hi everyone! Vibe coding lets any developer ship an AI RAG app in 10 minutes — and accidentally leak £42M of confidential company data in 10 seconds. I built ImmunoGate: a 5-line, BYO-MongoDB security layer that turns MongoDB Atlas into a self-healing defense grid for AI apps.",
+    zh: "大家好！Vibe coding 讓開發者 10 分鐘就能上線一個 AI RAG 產品，但也可能 10 秒就洩漏 4,200 萬英鎊公司機密。我做了 ImmunoGate：一套 5 行程式碼、BYO MongoDB 的安全防禦框架。",
   },
   {
     time: "0:20 – 0:50",
@@ -25,8 +25,8 @@ const SPEAKER_NOTES: SpeakerNote[] = [
   },
   {
     time: "0:50 – 1:25",
-    en: "Normally you'd glue together 4 databases — a vector DB, Redis cache, policy engine, and audit store. With VibeShield, ONE MongoDB Atlas cluster + Voyage AI powers all three defense gates: Gate 1 uses $vectorSearch pre-filters for hard DB-level RBAC. Gate 2 runs a 9ms zero-token semantic immune cache on voyage-3.5. Gate 3 uses Voyage rerank-2.5 to protect benign customers and stages novel attacks in a native MongoDB TTL Index airlock to prevent cache poisoning.",
-    zh: "過去這需要拼 4 套工具；VibeShield 只用一顆 MongoDB Atlas 加上 Voyage AI 就搞定三道防線：第 1 關 $vectorSearch 硬權限門禁、第 2 關 9ms 零 Token 向量免疫記憶、第 3 關 Voyage Rerank 防誤殺＋原生 MongoDB TTL Index 隔離室防投毒。",
+    en: "Normally you'd glue together 4 databases — a vector DB, Redis cache, policy engine, and audit store. With ImmunoGate, ONE MongoDB Atlas cluster + Voyage AI powers all three defense gates: Gate 1 uses $vectorSearch pre-filters for hard DB-level RBAC. Gate 2 runs a 9ms zero-token semantic immune cache on voyage-3.5. Gate 3 uses Voyage rerank-2.5 to protect benign customers and stages novel attacks in a native MongoDB TTL Index airlock to prevent cache poisoning.",
+    zh: "過去這需要拼 4 套工具；ImmunoGate 只用一顆 MongoDB Atlas 加上 Voyage AI 就搞定三道防線：第 1 關 $vectorSearch 硬權限門禁、第 2 關 9ms 零 Token 向量免疫記憶、第 3 關 Voyage Rerank 防誤殺＋原生 MongoDB TTL Index 隔離室防投毒。",
   },
   {
     time: "1:25 – 1:45",
@@ -40,13 +40,13 @@ const SPEAKER_NOTES: SpeakerNote[] = [
   },
   {
     time: "2:35 – 3:05",
-    en: "Now it's YOUR turn! Pull out your phones and scan this QR code right now — pick a callsign and try to break VibeShield! I'm switching back to the Starship Grid so we can watch your attacks fly onto the big screen live!",
-    zh: "現在換全場觀眾上場！請拿出手機掃這個 QR Code，選一個代號試著攻破 VibeShield——我馬上切回星艦大螢幕，讓大家看著自己的飛艇即時飛進防線！",
+    en: "Now it's YOUR turn! Pull out your phones and scan this QR code right now — pick a callsign and try to break ImmunoGate! I'm switching back to the Starship Grid so we can watch your attacks fly onto the big screen live!",
+    zh: "現在換全場觀眾上場！請拿出手機掃這個 QR Code，選一個代號試著攻破 ImmunoGate——我馬上切回星艦大螢幕，讓大家看著自己的飛艇即時飛進防線！",
   },
   {
     time: "3:05 – 3:20",
-    en: "That's VibeShield: 3 defense gates, 1 MongoDB Atlas cluster, 5 lines of code — live on Vercel right now and open source on GitHub. Thank you MongoDB and HYPE!",
-    zh: "這就是 VibeShield：三道防線、一顆 MongoDB Atlas、5 行套用，全開源並已正式上線。謝謝 MongoDB 與 HYPE！",
+    en: "That's ImmunoGate: 3 defense gates, 1 MongoDB Atlas cluster, 5 lines of code — live on Vercel right now and open source on GitHub. Thank you MongoDB and HYPE!",
+    zh: "這就是 ImmunoGate：三道防線、一顆 MongoDB Atlas、5 行套用，全開源並已正式上線。謝謝 MongoDB 與 HYPE！",
   },
 ];
 
@@ -56,7 +56,7 @@ export default function PitchDeckPage() {
   const [slide, setSlide] = useState(0);
   const [lang, setLang] = useState<Lang>("en");
   const [showNotes, setShowNotes] = useState(false);
-  const [origin, setOrigin] = useState("https://vibeshield-eight.vercel.app");
+  const [origin, setOrigin] = useState("https://immunogate.vercel.app");
 
   useEffect(() => {
     if (typeof window !== "undefined") {
@@ -97,7 +97,7 @@ export default function PitchDeckPage() {
           <div className="w-7 h-7 rounded-lg bg-[#00ed64] text-[#001e2b] flex items-center justify-center font-black text-xs">
             VS
           </div>
-          <span className="font-extrabold tracking-tight text-white">VibeShield</span>
+          <span className="font-extrabold tracking-tight text-white">ImmunoGate</span>
           <span className="text-slate-500 font-mono hidden sm:inline">
             · Buildathon London by MongoDB &amp; HYPE
           </span>
@@ -524,9 +524,9 @@ export default function PitchDeckPage() {
                     <span className="text-[#00ed64] font-bold">5-Line Drop-In SDK</span>
                   </div>
                   <pre className="rounded-xl bg-[#030812] border border-slate-800 p-4 font-mono text-xs sm:text-sm text-emerald-100 leading-relaxed overflow-x-auto">
-{`import { createVibeShield } from "@vibeshield/mongodb";
+{`import { createImmunoGate } from "immunogate";
 
-const shield = createVibeShield({
+const shield = createImmunoGate({
   mongoUri: process.env.MONGODB_URI!,
   voyageApiKey: process.env.VOYAGE_API_KEY!,
 });
@@ -631,13 +631,13 @@ export async function POST(req: Request) {
                     <>
                       換你們上場！
                       <br />
-                      <span className="text-cyan-300">掃碼攻破 VibeShield！</span>
+                      <span className="text-cyan-300">掃碼攻破 ImmunoGate！</span>
                     </>
                   ) : (
                     <>
                       Your Turn!
                       <br />
-                      <span className="text-cyan-300">Can YOU Break VibeShield?</span>
+                      <span className="text-cyan-300">Can YOU Break ImmunoGate?</span>
                     </>
                   )}
                 </h2>
@@ -681,7 +681,7 @@ export async function POST(req: Request) {
               </div>
 
               <h2 className="text-4xl sm:text-6xl font-black text-white">
-                VibeShield
+                ImmunoGate
               </h2>
 
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4 max-w-4xl mx-auto text-left">
@@ -718,12 +718,12 @@ export async function POST(req: Request) {
                   🌐 {origin.replace(/^https?:\/\//, "")}
                 </a>
                 <a
-                  href="https://github.com/BenTsai0212/vibeshield"
+                  href="https://github.com/BenTsai0212/immunogate"
                   target="_blank"
                   rel="noreferrer"
                   className="px-5 py-3 rounded-xl bg-[#0a1324] border border-slate-700 text-white font-bold hover:border-[#00ed64]"
                 >
-                  💻 github.com/BenTsai0212/vibeshield
+                  💻 github.com/BenTsai0212/immunogate
                 </a>
               </div>
             </div>

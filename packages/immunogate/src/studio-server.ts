@@ -97,7 +97,7 @@ function renderStudioHtml(dbName: string): string {
       <div id="probeOut"></div>
 
       <h2 style="margin-top:18px;">OWASP Red-Team Security Scorecard</h2>
-      <div id="auditOut" class="muted">Click "⚡ Run OWASP Suite" to test all 6 attack & benign regression vectors against your live cluster.</div>
+      <div id="auditOut" class="muted">Click "⚡ Run OWASP Suite" to test all 7 attack, Unicode smuggling & benign regression vectors against your live cluster.</div>
     </section>
 
     <section style="display:flex;flex-direction:column;gap:16px;">
