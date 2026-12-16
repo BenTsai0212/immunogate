@@ -376,16 +376,47 @@ export default function ImmunoGateConsole() {
     }
   };
 
-  const handleDismiss = async (quarantineId: string) => {
+  const handleDismiss = async (quarantineId: string, release = false) => {
     setBusyId(quarantineId);
     setBannerErr(null);
     try {
-      const { ok, data } = await postJson("/api/quarantine/dismiss", { quarantineId });
+      const targetRole = selectedResult?.role || callerRole;
+      const targetPrompt =
+        quarantineList.find((q) => q._id === quarantineId)?.sample_prompt ||
+        selectedResult?.prompt;
+      const { ok, data } = await postJson("/api/quarantine/dismiss", {
+        quarantineId,
+        release,
+        role: targetRole,
+        prompt: targetPrompt,
+      });
       if (!ok) {
         setBannerErr(String(data.error || "Dismiss failed"));
         return;
       }
       setQuarantineList((prev) => prev.filter((q) => q._id !== quarantineId));
+      if (data.releasedResult && typeof data.releasedResult === "object") {
+        const released = data.releasedResult as EvaluationResult;
+        setChatHistory((prev) => {
+          const idx = prev.findIndex((item) => item.quarantineId === quarantineId);
+          if (idx >= 0) {
+            const copy = [...prev];
+            copy[idx] = released;
+            return copy;
+          }
+          return [...prev, released].slice(-12);
+        });
+        setSelectedEventId(released.eventId);
+        setQuota((prev) =>
+          prev && prev.enforced
+            ? {
+                ...prev,
+                used: Math.min(prev.limit, prev.used + 1),
+                remaining: Math.max(0, prev.remaining - 1),
+              }
+            : prev
+        );
+      }
     } finally {
       setBusyId(null);
     }
@@ -1231,10 +1262,14 @@ export default function ImmunoGateConsole() {
                           <button
                             type="button"
                             disabled={busyId === activeQuarantine._id}
-                            onClick={() => void handleDismiss(activeQuarantine._id)}
-                            className="py-1.5 px-3 rounded-lg bg-[#031924] border border-[var(--border)] text-slate-300 hover:text-white font-semibold text-xs cursor-pointer disabled:opacity-50"
+                            onClick={() => void handleDismiss(activeQuarantine._id, true)}
+                            className="py-1.5 px-3 rounded-lg bg-[#031924] border border-[var(--border)] text-slate-300 hover:text-[#00ED64] hover:border-[#00ED64]/50 font-semibold text-xs cursor-pointer disabled:opacity-50"
                           >
-                            {isZh ? "標記安全" : "Dismiss"}
+                            {busyId === activeQuarantine._id
+                              ? "..."
+                              : isZh
+                              ? "標記安全並放行"
+                              : "Mark Safe & Release"}
                           </button>
                         </div>
                       </div>
