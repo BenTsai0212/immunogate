@@ -15,6 +15,13 @@ export {
   heuristicIntentJudge,
   resolveEmbeddingProvider,
 } from "./providers.js";
+export {
+  stripInvisibleUnicode,
+  scanRetrievedChunk,
+  wrapUntrustedContext,
+  type SanitizeResult,
+  type ChunkScanResult,
+} from "./sanitize.js";
 export { withVibeShield, type VibeShieldNextContext, type WithVibeShieldOptions } from "./next.js";
 export type * from "./types.js";
 
