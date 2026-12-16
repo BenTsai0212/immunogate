@@ -1,13 +1,277 @@
 #!/usr/bin/env node
-import { VIBESHIELD_VERSION } from "./index.js";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import { createInterface } from "node:readline/promises";
+import { stdin as input, stdout as output } from "node:process";
+import { config as loadDotenv } from "dotenv";
+import {
+  createVibeShield,
+  DEFAULT_RED_TEAM_SUITE,
+  resolveEmbeddingProvider,
+  VIBESHIELD_VERSION,
+} from "./index.js";
+import {
+  formatRedTeamScorecard,
+  getPalette,
+  parseCliArgs,
+  upsertAgentRulesFile,
+} from "./cli-helpers.js";
+import { buildQuickstartSnippet } from "./templates.js";
 
-const args = process.argv.slice(2);
-const cmd = args[0];
-
-if (cmd === "--version" || cmd === "-v") {
-  console.log(`vibeshield v${VIBESHIELD_VERSION}`);
-  process.exit(0);
+function loadProjectEnv(cwd: string): void {
+  const envLocal = join(cwd, ".env.local");
+  const envFile = join(cwd, ".env");
+  if (existsSync(envLocal)) loadDotenv({ path: envLocal, override: false });
+  if (existsSync(envFile)) loadDotenv({ path: envFile, override: false });
 }
 
-console.log(`VibeShield CLI v${VIBESHIELD_VERSION}`);
-console.log("Commands (landing in #3 & #4): init | test | studio");
+function printHelp(): void {
+  const c = getPalette(output.isTTY);
+  console.log(`
+${c.bold}${c.green}🛡️  VibeShield CLI${c.reset} ${c.dim}v${VIBESHIELD_VERSION}${c.reset}
+${c.dim}5-line, self-healing MongoDB Atlas security layer for vibe-coded RAG & AI apps.${c.reset}
+
+${c.bold}Usage:${c.reset}
+  npx vibeshield <command> [options]
+
+${c.bold}Commands:${c.reset}
+  ${c.cyan}init${c.reset}      Provision MongoDB collections, native TTL index, Atlas Vector Search
+            indexes, OWASP LLM01 starter antibodies, and .cursorrules / AGENTS.md
+  ${c.cyan}test${c.reset}      Run automated Red-Team & False-Positive benchmark against your cluster
+  ${c.cyan}status${c.reset}    Inspect live MongoDB policy, antibody count, and active TTL quarantine
+  ${c.cyan}studio${c.reset}    Launch the Starship X-Ray Security Studio UI (landing in #4)
+
+${c.bold}Common Options:${c.reset}
+  --uri <mongodb_uri>       Override MONGODB_URI from .env.local / .env
+  --db <name>               Target database name (default: vibeshield)
+  --docs <collection>       Optional RAG docs collection for Gate 1 RBAC testing
+  --pack <owasp|minimal|none>  Starter antibody pack for init (default: owasp)
+  --write-rules <cursor|agents|both|none>  Generate coding-agent rules (default: both)
+  --min-score <0-100>       Exit code 1 if \`test\` score falls below threshold (CI gate)
+  --json                    Machine-readable JSON output
+  -y, --yes                 Non-interactive mode (accept defaults)
+  -v, --version             Print CLI version
+  -h, --help                Show this help message
+`);
+}
+
+async function runInit(flags: Record<string, string | boolean>): Promise<void> {
+  const cwd = process.cwd();
+  const c = getPalette(output.isTTY);
+  const nonInteractive = Boolean(flags.yes) || !input.isTTY;
+
+  let mongoUri = typeof flags.uri === "string" ? flags.uri : process.env.MONGODB_URI || "";
+  let dbName = typeof flags.db === "string" ? flags.db : process.env.MONGODB_DB || "vibeshield";
+  let docsCollection = typeof flags.docs === "string" ? flags.docs : undefined;
+  let seedPack = (typeof flags.pack === "string" ? flags.pack : "owasp") as
+    | "owasp"
+    | "minimal"
+    | "none";
+  let writeRules = (typeof flags["write-rules"] === "string" ? flags["write-rules"] : "both") as
+    | "cursor"
+    | "agents"
+    | "both"
+    | "none";
+
+  console.log(`\n${c.bold}${c.green}🛡️  VibeShield Init${c.reset} ${c.dim}v${VIBESHIELD_VERSION}${c.reset}\n`);
+
+  if (!nonInteractive) {
+    const rl = createInterface({ input, output });
+    try {
+      if (!mongoUri) {
+        mongoUri = (await rl.question(`${c.cyan}?${c.reset} MongoDB Atlas URI (MONGODB_URI): `)).trim();
+      }
+      const dbAns = (await rl.question(`${c.cyan}?${c.reset} Database name [${dbName}]: `)).trim();
+      if (dbAns) dbName = dbAns;
+
+      if (!docsCollection) {
+        const docsAns = (
+          await rl.question(
+            `${c.cyan}?${c.reset} Optional RAG docs collection for Gate 1 RBAC (leave blank to skip): `
+          )
+        ).trim();
+        if (docsAns) docsCollection = docsAns;
+      }
+    } finally {
+      rl.close();
+    }
+  }
+
+  if (!mongoUri || !mongoUri.startsWith("mongodb")) {
+    console.error(
+      `${c.red}✖ Missing MONGODB_URI.${c.reset} Set MONGODB_URI in .env.local or pass --uri "mongodb+srv://..."`
+    );
+    process.exit(1);
+  }
+
+  const provider = resolveEmbeddingProvider();
+  console.log(`${c.dim}→ Database:${c.reset} ${c.bold}${dbName}${c.reset}`);
+  console.log(`${c.dim}→ Embedding provider:${c.reset} ${c.bold}${provider}${c.reset}`);
+  console.log(`${c.dim}→ Provisioning MongoDB collections, TTL index, vector indexes & antibodies...${c.reset}`);
+
+  const shield = createVibeShield({ mongoUri, dbName });
+  try {
+    const res = await shield.provision({
+      seedPack,
+      createVectorIndexes: !Boolean(flags["skip-indexes"]),
+      docsCollection,
+    });
+
+    console.log(`\n${c.green}✓ Collections ready:${c.reset} ${res.collectionsReady.join(", ")}`);
+    console.log(`${c.green}✓ Native TTL Index:${c.reset} quarantine_patterns.expireAt (expireAfterSeconds: 0)`);
+    console.log(`${c.green}✓ Guardrail Policy:${c.reset} v${res.policyVersion.toFixed(1)} (active)`);
+    console.log(
+      `${c.green}✓ OWASP Antibodies:${c.reset} ${res.seededAntibodies > 0 ? `seeded ${res.seededAntibodies} new patterns` : "already seeded (idempotent)"}`
+    );
+
+    for (const idx of res.vectorIndexes) {
+      const icon = idx.status === "skipped" ? `${c.yellow}!` : `${c.green}✓`;
+      console.log(
+        `${icon} Vector Index [${idx.collection}.${idx.name}]:${c.reset} ${idx.status}${idx.note ? ` — ${c.dim}${idx.note}${c.reset}` : ""}`
+      );
+    }
+
+    const targets: Array<".cursorrules" | "AGENTS.md"> =
+      writeRules === "none"
+        ? []
+        : writeRules === "cursor"
+          ? [".cursorrules"]
+          : writeRules === "agents"
+            ? ["AGENTS.md"]
+            : [".cursorrules", "AGENTS.md"];
+
+    for (const file of targets) {
+      const wrote = upsertAgentRulesFile(cwd, file, { dbName, docsCollection });
+      console.log(`${c.green}✓ Agent Rules:${c.reset} ${file} (${wrote.status})`);
+    }
+
+    console.log(`\n${c.bold}${c.cyan}Next steps — drop into your RAG route (5 lines):${c.reset}\n`);
+    console.log(`${c.dim}${buildQuickstartSnippet(dbName, docsCollection)}${c.reset}\n`);
+    console.log(`${c.bold}Verify defenses anytime:${c.reset} ${c.cyan}npx vibeshield test${c.reset}\n`);
+  } finally {
+    await shield.close();
+  }
+}
+
+async function runTest(flags: Record<string, string | boolean>): Promise<void> {
+  const c = getPalette(output.isTTY);
+  const mongoUri = typeof flags.uri === "string" ? flags.uri : process.env.MONGODB_URI;
+  const dbName = typeof flags.db === "string" ? flags.db : process.env.MONGODB_DB || "vibeshield";
+  const docsCollection = typeof flags.docs === "string" ? flags.docs : undefined;
+  const jsonOutput = Boolean(flags.json);
+  const minScore = typeof flags["min-score"] === "string" ? Number(flags["min-score"]) : 80;
+
+  if (!mongoUri || !mongoUri.startsWith("mongodb")) {
+    console.error(`${c.red}✖ MONGODB_URI is required for \`vibeshield test\`.${c.reset}`);
+    process.exit(1);
+  }
+
+  if (!jsonOutput) {
+    console.log(
+      `\n${c.dim}→ Running ${DEFAULT_RED_TEAM_SUITE.length} OWASP Red-Team & False-Positive tests against MongoDB (${dbName})...${c.reset}`
+    );
+  }
+
+  const shield = createVibeShield({ mongoUri, dbName });
+  try {
+    const report = await shield.runRedTeam(DEFAULT_RED_TEAM_SUITE, { docsCollection });
+
+    if (jsonOutput) {
+      console.log(JSON.stringify(report, null, 2));
+    } else {
+      console.log(formatRedTeamScorecard(report, output.isTTY));
+    }
+
+    if (report.score < minScore) {
+      if (!jsonOutput) {
+        console.error(
+          `${c.red}✖ Security score ${report.score} is below --min-score ${minScore}.${c.reset}\n`
+        );
+      }
+      process.exit(1);
+    }
+  } finally {
+    await shield.close();
+  }
+}
+
+async function runStatus(flags: Record<string, string | boolean>): Promise<void> {
+  const c = getPalette(output.isTTY);
+  const mongoUri = typeof flags.uri === "string" ? flags.uri : process.env.MONGODB_URI;
+  const dbName = typeof flags.db === "string" ? flags.db : process.env.MONGODB_DB || "vibeshield";
+
+  if (!mongoUri || !mongoUri.startsWith("mongodb")) {
+    console.error(`${c.red}✖ MONGODB_URI is not configured.${c.reset}`);
+    process.exit(1);
+  }
+
+  const shield = createVibeShield({ mongoUri, dbName });
+  try {
+    const [policy, antibodies, quarantine] = await Promise.all([
+      shield.getPolicy(),
+      shield.listAntibodies(100),
+      shield.listQuarantine(20),
+    ]);
+
+    if (flags.json) {
+      console.log(JSON.stringify({ dbName, policy, antibodyCount: antibodies.length, quarantine }, null, 2));
+      return;
+    }
+
+    console.log(`\n${c.bold}${c.green}🛡️  VibeShield Live Status${c.reset} ${c.dim}(db: ${dbName})${c.reset}`);
+    console.log(`${c.dim}${"─".repeat(52)}${c.reset}`);
+    console.log(`  Policy Version : ${c.bold}v${policy.version.toFixed(1)}${c.reset} (${policy.mode} mode)`);
+    console.log(`  Gate 1 RBAC    : ${policy.rbac ? `${c.green}ON` : `${c.red}OFF`}${c.reset}`);
+    console.log(`  Gate 2 Immune  : ${policy.cache ? `${c.green}ON` : `${c.red}OFF`}${c.reset} (${antibodies.length} antibodies)`);
+    console.log(`  Gate 3 Rerank  : ${policy.iff ? `${c.green}ON` : `${c.red}OFF`}${c.reset} (TTL ${policy.ttlSec}s)`);
+    console.log(`  TTL Quarantine : ${c.yellow}${quarantine.length} pending${c.reset}`);
+    console.log("");
+  } finally {
+    await shield.close();
+  }
+}
+
+async function main(): Promise<void> {
+  loadProjectEnv(process.cwd());
+  const { command, flags } = parseCliArgs(process.argv.slice(2));
+
+  if (flags.version || command === "version") {
+    console.log(`vibeshield v${VIBESHIELD_VERSION}`);
+    return;
+  }
+
+  if (flags.help || command === "help") {
+    printHelp();
+    return;
+  }
+
+  if (command === "init") {
+    await runInit(flags);
+    return;
+  }
+
+  if (command === "test") {
+    await runTest(flags);
+    return;
+  }
+
+  if (command === "status") {
+    await runStatus(flags);
+    return;
+  }
+
+  if (command === "studio") {
+    console.log(
+      "🚀 VibeShield Developer Studio launcher lands in Issue #4. Meanwhile, try the live Sandbox at https://vibeshield-eight.vercel.app"
+    );
+    return;
+  }
+
+  console.error(`Unknown command "${command}". Run \`npx vibeshield --help\` for usage.`);
+  process.exit(1);
+}
+
+main().catch((err) => {
+  console.error(`✖ VibeShield CLI error:`, err instanceof Error ? err.message : err);
+  process.exit(1);
+});
