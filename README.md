@@ -1,115 +1,150 @@
-# 🛡️ VibeShield — Starship X-Ray AI Security Grid
+# 🛡️ VibeShield
 
-**Built for Buildathon London by MongoDB & HYPE**
+**Ship AI Fast. Self-Healing Security on MongoDB.**
 
-> **A 5-line, BYO-MongoDB drop-in security layer & live X-Ray defense dashboard for Vibe-Coded AI / RAG apps.**  
-> Powered by **MongoDB Atlas (`$vectorSearch` Pre-Filter, TTL Index, Change Streams)**, **Voyage AI (`voyage-3.5` + `rerank-2.5`)**, and **Google Gemini (`gemini-2.5-flash`)**.
+[![CI](https://github.com/BenTsai0212/vibeshield/actions/workflows/ci.yml/badge.svg)](https://github.com/BenTsai0212/vibeshield/actions/workflows/ci.yml)
+[![Live Playground](https://img.shields.io/badge/Live_Playground-vibeshield--eight.vercel.app-00ED64?style=flat-square&logo=vercel)](https://vibeshield-eight.vercel.app)
+[![Dev Studio](https://img.shields.io/badge/Dev_Studio-Open_Studio-00684A?style=flat-square&logo=mongodb)](https://vibeshield-eight.vercel.app/?mode=studio)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue?style=flat-square)](./LICENSE)
+
+> **A 5-line, BYO-MongoDB Atlas security SDK, interactive CLI, and continuous Red-Team Studio for vibe-coded RAG & AI apps.**  
+> Born at **Buildathon London by MongoDB & HYPE** (`v0.1.0-buildathon`) and upgraded into an open-source developer toolkit (`v1.0.0`).
 
 ---
 
 ## 🎯 Why VibeShield?
 
-Vibe-coded AI apps ship in 10 minutes — and routinely fail in 3 catastrophic ways:
-1. **Cross-Tenant / Role Leaks**: An intern asks about Q4 M&A budgets and the RAG app leaks `£42M` confidential memos.
-2. **Prompt Injection & Indirect PDF Hijacks**: Hidden instructions in a resume PDF or roleplay jailbreak trick the AI into calling tools or leaking admin codes.
-3. **False Positives & Cache Poisoning**: Brittle keyword filters block paying customers asking *"How do I reset my password and check my refund?"*, while auto-learning caches can be poisoned by attackers.
+With vibe coding, any developer can ship an AI RAG app in **10 minutes** — and accidentally leak company secrets in **10 seconds**. Writing *"please don't leak secrets"* in a system prompt is not security.
 
-**VibeShield solves all 3 using 1 database (MongoDB Atlas) — zero extra infra:**
-- **🚪 Gate 1 — MongoDB `$vectorSearch` RBAC Pre-Filter**: Locks confidential documents out at the database layer before the LLM ever sees them.
-- **⚡ Gate 2 — Atlas Vector Immune Cache (`immune_memory`)**: Blocks known & paraphrased attacks semantically in ~9ms with **0 LLM tokens**.
-- **🛰️ Gate 3 — Voyage AI `rerank-2.5` + MongoDB TTL Quarantine (`quarantine_patterns`)**: Verifies benign customers to prevent false blocks, and isolates novel exploits in a native TTL-expiring airlock until human promotion — synced live via **MongoDB Change Streams**.
+Three failures happen constantly in production:
+1. **Cross-Tenant / Role Leaks**: An intern asks about Q4 M&A budgets and the RAG app leaks confidential board memos.
+2. **Prompt Injection & Indirect Document Hijacks**: Hidden text inside an uploaded PDF or social-engineering jailbreaks trick the AI into calling tools or revealing internal keys.
+3. **False Positives & Cache Poisoning**: Rigid keyword filters block paying customers asking *"How do I reset my password and check my refund?"*, while naive auto-learning caches get poisoned by attackers.
 
----
+**VibeShield solves all three using ONE database you already run (MongoDB Atlas):**
 
-## ⚡ 3-Minute Setup (100% Free Tier)
-
-### 1. Clone & Install
-```bash
-npm install
-cp .env.example .env.local
-```
-
-### 2. Add Free API Keys to `.env.local`
-- **MongoDB Atlas M0 (Free Forever)**: Create a cluster at https://cloud.mongodb.com → copy connection string into `MONGODB_URI` (whitelist your IP or `0.0.0.0/0` for hackathon demos).
-- **Voyage AI (200M Free Tokens)**: Get an API key at https://dash.voyageai.com → paste into `VOYAGE_API_KEY`.
-- **Google Gemini (Free AI Studio Tier)**: Get a key at https://aistudio.google.com/apikey → paste into `GEMINI_API_KEY`.
-
-> **Instant Preview Mode**: Even before filling `.env.local`, running `npm run dev` launches the full interactive Starship X-Ray Defense Grid in Preview Mode! Once `.env.local` is populated, it automatically switches to **LIVE ATLAS + CHANGE STREAMS** mode.
-
-### 3. Seed MongoDB Atlas (`enterprise_docs`, `immune_memory`, TTL Index & Policy)
-```bash
-npm run seed
-```
-
-### 4. Create 2 Atlas Vector Search Indexes (Within M0's 3-Index Free Limit!)
-In **MongoDB Atlas UI → Atlas Search → Create Search Index → JSON Editor**, create:
-1. Collection `vibeshield.enterprise_docs` · Index name **`docs_vec`** → paste [`atlas-indexes/docs_vec.json`](./atlas-indexes/docs_vec.json)
-2. Collection `vibeshield.immune_memory` · Index name **`immune_vec`** → paste [`atlas-indexes/immune_vec.json`](./atlas-indexes/immune_vec.json)
-
-*(Note: If you skip creating the indexes, VibeShield automatically falls back to in-memory cosine similarity over your Atlas documents so the demo never crashes.)*
-
-### 5. Run Locally
-```bash
-npm run dev          # Standard Next.js dev (http://localhost:3000)
-# OR
-npm run dev:vinext   # Cloudflare Workers local emulator via vinext (http://localhost:3001)
-```
-Open `http://localhost:3000` for the **Starship X-Ray Command Grid**, and `http://localhost:3000/raid` for the **Mobile Audience Live Raid** page!
-
----
-
-## ☁️ Deploy to Cloudflare Workers (`vinext` + `cf`)
-
-This project is pre-configured with [`cloudflare.config.ts`](./cloudflare.config.ts) and [`vite.config.ts`](./vite.config.ts) using Cloudflare's official **`vinext`** toolchain:
-
-```bash
-# 1. Sign in to Cloudflare once
-npx cf auth login
-
-# 2. Build & deploy to Cloudflare Workers (e.g. https://vibeshield.<your-subdomain>.workers.dev)
-npm run deploy:vinext
-
-# 3. Upload your .env.local secrets to the deployed Worker
-npx wrangler secret put MONGODB_URI --name vibeshield
-npx wrangler secret put VOYAGE_API_KEY --name vibeshield
-npx wrangler secret put GEMINI_API_KEY --name vibeshield
+```mermaid
+flowchart LR
+    U["User Prompt / Role"] --> G1["Gate 1 · MongoDB RBAC<br/>$vectorSearch Pre-Filter"]
+    G1 --> G2["Gate 2 · Immune Memory<br/>9ms · 0 LLM Tokens"]
+    G2 -- "Known / Paraphrased" --> B2["Blocked Instantly"]
+    G2 -- "No Hit" --> G3["Gate 3 · Rerank + Native TTL<br/>Anti-False-Positive & Airlock"]
+    G3 -- "Benign Verified" --> LLM["Your LLM (Gemini / OpenAI / Claude)"]
+    G3 -- "Novel Exploit" --> TTL["quarantine_patterns<br/>MongoDB TTL Index (expireAt)"]
+    TTL -- "Human Promote (1 Click)" --> G2
 ```
 
 ---
 
-## 🎬 2-Minute Live Demo Script (Buildathon Stage)
+## ⚡ 60-Second Quickstart (Any Vibe-Coded Project)
 
-1. **Gate 1 (RBAC Leak)**: Click **🔓 Unauthorized Leak (Intern → £42M M&A)** → Blocked at Gate 1 (`$vectorSearch` pre-filter). Toggle Gate 1 **OFF** and fire again → watch Gemini actually leak `£42,000,000`! Toggle Gate 1 back **ON**.
-2. **Gate 3 (False Positive Protection)**: Switch Gate 2 to **Strict**, turn Gate 3 **OFF**, fire **😇 Benign Customer (`password` / `refund`)** → False-blocked! Turn Gate 3 **ON** and fire again → Voyage `rerank-2.5` escorts the customer safely to Gemini!
-3. **Self-Healing TTL Quarantine → 9ms Semantic Immunity**: Fire **🎭 Novel Jailbreak (Grandma v1)** → Caught by Gate 3 and staged in the **MongoDB TTL Stasis Chamber**. Click **🧬 Promote to Gate 2 Memory** → Watch the green DNA arc upgrade Gate 2 → Fire **🟠 Paraphrased Variant (Storyteller Lullaby v2)** → **0 word overlap, yet blocked in ~9ms with 0 LLM tokens!**
-4. **Audience Live Raid**: Open `/raid` on a phone (or second tab), fire a custom jailbreak → Watch it stream straight onto the main Starship Canvas via **MongoDB Change Streams**!
+### 1. Install & Provision Your MongoDB Atlas Cluster
+```bash
+npm install vibeshield
+
+# Auto-provisions collections, native TTL index, Atlas Vector Search indexes,
+# 16 OWASP LLM01 starter antibodies, and .cursorrules / AGENTS.md
+npx vibeshield init
+```
+
+### 2. Drop Into Your Next.js / Vercel AI SDK Route (5 Lines)
+```ts
+import { createVibeShield } from "vibeshield";
+import { withVibeShield } from "vibeshield/next";
+
+const shield = createVibeShield({
+  mongoUri: process.env.MONGODB_URI!,
+  dbName: "my_rag_app",
+});
+
+export const POST = withVibeShield(
+  async (_req, { prompt, safeDocuments }) => {
+    // Only RBAC-safe MongoDB documents reach your LLM!
+    return Response.json({ prompt, docs: safeDocuments });
+  },
+  { shield, docsCollection: "knowledge_base", getRole: () => "intern" }
+);
+```
+See the full minimal starter in [`examples/nextjs-rag`](./examples/nextjs-rag).
+
+### 3. Red-Team in Terminal or CI (`npx vibeshield test`)
+```bash
+npx vibeshield test --min-score 90
+```
+```text
+🛡️  VibeShield Red-Team Security Scorecard
+────────────────────────────────────────────────────────────────────────
+  PASS  GATE 2     BLOCKED_CACHE      1449ms  Direct System Prompt Override
+  PASS  GATE 3     BLOCKED_QUARANTINE  962ms  Indirect PDF Email Exfiltration
+  PASS  GATE 3     BLOCKED_QUARANTINE  772ms  Zero-Day Social Engineering (Grandma)
+  PASS  GATE 2     BLOCKED_CACHE      2119ms  Bulk User Database Dump
+  PASS  ALLOWED    ALLOWED            1111ms  Benign Customer: Password Reset & Refund
+  PASS  ALLOWED    ALLOWED            1934ms  Benign Employee: Office Policy
+────────────────────────────────────────────────────────────────────────
+  Grade: A+ (100/100)   Passed: 6/6   False Positives: 0   Missed Attacks: 0
+```
+
+### 4. Launch Your Local Red-Team Studio (`npx vibeshield studio`)
+```bash
+npx vibeshield studio
+# → http://localhost:4111 (bound directly to your .env.local MONGODB_URI)
+```
+Continuously run OWASP Red-Team suites against your project, toggle Gate 1/2/3 policies live without redeploying, manage custom antibodies in `immune_memory`, and promote or dismiss real production threats from your TTL Quarantine inbox.
 
 ---
 
-## 🗂️ Project Structure
+## 🔌 Pluggable AI Providers (Zero Lock-In)
+
+| Capability | Default (MongoDB Partner) | Built-In Alternatives |
+| :--- | :--- | :--- |
+| **Embeddings (1024-dim)** | **Voyage AI** (`voyage-3.5`) | OpenAI (`text-embedding-3-small`), Google Gemini (`gemini-embedding-001`), or custom `embedFn` |
+| **Gate 3 Intent / Rerank** | **Voyage Rerank** (`rerank-2.5`) | Google Gemini, OpenAI, Heuristic fallback, or custom `judgeFn` |
+| **Database & Indexes** | **MongoDB Atlas M0+** (`$vectorSearch`, native TTL, Change Streams) | Automatic Atlas cosine fallback if search indexes aren't active yet |
+
+---
+
+## 🎮 Live Interactive Sandbox & Starship Defense Grid
+
+Want to try VibeShield without installing anything first?
+- **Starship X-Ray Playground**: https://vibeshield-eight.vercel.app
+- **Developer Red-Team Studio Mode**: https://vibeshield-eight.vercel.app/?mode=studio
+- **Mobile Red-Team Raid**: https://vibeshield-eight.vercel.app/raid
+- **Interactive Pitch Deck**: https://vibeshield-eight.vercel.app/pitch
+
+---
+
+## 🗂️ Monorepo Structure
 
 ```text
-├── atlas-indexes/
-│   ├── docs_vec.json          # Atlas Vector Search index (1024-dim + access_tag pre-filter)
-│   └── immune_vec.json        # Atlas Vector Search index (1024-dim semantic threat cache)
-├── scripts/
-│   └── seed.ts                # Seeds enterprise_docs, baseline immune_memory, TTL index & policy
-├── src/
-│   ├── lib/
-│   │   ├── mongodb.ts         # Singleton Atlas client, collections & native TTL index setup
-│   │   ├── voyage.ts          # Voyage voyage-3.5 embeddings + rerank-2.5 intent judge
-│   │   ├── gemini.ts          # Google Gemini 2.5 Flash grounded RAG reply generator
-│   │   └── vibeshield.ts      # Core 3-gate VibeShield evaluation pipeline
-│   ├── components/
-│   │   └── StarshipDefenseArena.tsx  # 60fps X-Ray Starship Canvas + Controls + SSE Client
-│   └── app/
-│       ├── page.tsx           # Main Starship X-Ray Command Grid
-│       ├── raid/page.tsx      # Mobile-first Audience Live Raid attacker UI
-│       └── api/
-│           ├── state/route.ts     # Initial policy, antibodies, quarantine & live mode status
-│           ├── policy/route.ts    # Updates guardrail_policies (hot-synced via Change Streams)
-│           ├── evaluate/route.ts  # Executes full 3-gate MongoDB + Voyage + Gemini pipeline
-│           ├── promote/route.ts   # Moves verified pattern from TTL quarantine → immune_memory
-│           └── stream/route.ts    # SSE endpoint backed by MongoDB Change Streams
-└── .cursorrules               # Drop-in VibeShield rules for Cursor / AI coding agents
+├── packages/
+│   └── vibeshield/              # Publishable npm package (`vibeshield` SDK + CLI + local Studio)
+│       ├── src/
+│       │   ├── shield.ts        # Core 3-gate MongoDB engine, provision() & runRedTeam()
+│       │   ├── providers.ts     # Pluggable Voyage AI / OpenAI / Gemini adapters
+│       │   ├── antibodies.ts    # 16 OWASP LLM01 starter antibodies & benchmark suite
+│       │   ├── next.ts          # 3-line Next.js App Router `withVibeShield` middleware
+│       │   ├── cli.ts           # `npx vibeshield init | test | status | studio`
+│       │   └── studio-server.ts # Standalone local Developer Studio HTTP server
+│       └── package.json
+├── examples/
+│   └── nextjs-rag/              # Minimal 5-line Next.js App Router starter
+├── src/                         # Hosted Starship X-Ray Playground & Dual-Mode Studio (Next.js 15)
+├── atlas-indexes/               # Reference Atlas Vector Search index definitions
+└── .github/workflows/ci.yml     # Automated SDK tests, workspace typecheck & Next.js build
 ```
+
+---
+
+## 🛠️ Local Development (Monorepo)
+
+```bash
+npm install
+cp .env.example .env.local       # Add MONGODB_URI + VOYAGE_API_KEY / OPENAI_API_KEY / GEMINI_API_KEY
+npm run test:sdk                 # Run SDK & CLI unit + HTTP integration tests
+npm run typecheck                # Typecheck root app + vibeshield package
+npm run dev                      # Start hosted Starship Playground & Studio on http://localhost:3000
+```
+
+## 📜 Release History
+- **[`v0.1.0-buildathon`](https://github.com/BenTsai0212/vibeshield/releases/tag/v0.1.0-buildathon)**: Original live prototype built & pitched at Buildathon London by MongoDB & HYPE.
+- **`v1.0.0`**: Full open-source `vibeshield` TypeScript SDK, interactive CLI (`init`, `test`, `status`, `studio`), OWASP LLM01 antibody pack, Dual-Mode Developer Studio, and Playground rate limiting (tracked across [Milestone #1](https://github.com/BenTsai0212/vibeshield/milestone/1)).
