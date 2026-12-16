@@ -1,20 +1,21 @@
 @import "tailwindcss";
 
 :root {
-  --background: #050912;
-  --sidebar: #080e1b;
-  --card: #0b1324;
-  --content: #070d1a;
-  --border: #19253d;
-  --card-border: #162238;
-  --foreground: #f1f5f9;
-  --muted-foreground: #94a3b8;
+  /* MongoDB Evergreen Dark Palette */
+  --background: #001e2b;
+  --sidebar: #021823;
+  --card: #082331;
+  --content: #031924;
+  --border: #163547;
+  --card-border: #17384b;
+  --foreground: #f4f8fa;
+  --muted-foreground: #8fa6b5;
   --primary: #00ed64;
-  --primary-foreground: #02140a;
+  --primary-foreground: #001e2b;
   --secondary: rgba(0, 237, 100, 0.1);
   --success: #00ed64;
   --warning: #f59e0b;
-  --error: #f43f5e;
+  --error: #fb7185;
 }
 
 body {
@@ -24,11 +25,13 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-.telemetry-grid {
+.radar-grid {
+  background-color: #021620;
   background-image:
-    linear-gradient(to right, rgba(30, 48, 80, 0.22) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(30, 48, 80, 0.22) 1px, transparent 1px);
-  background-size: 28px 28px;
+    radial-gradient(circle at 86% 50%, rgba(0, 237, 100, 0.08), transparent 46%),
+    linear-gradient(to right, rgba(22, 53, 71, 0.32) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(22, 53, 71, 0.32) 1px, transparent 1px);
+  background-size: 100% 100%, 28px 28px, 28px 28px;
 }
 
 @keyframes pulseGlow {
@@ -36,12 +39,12 @@ body {
     box-shadow: 0 0 0 0 rgba(0, 237, 100, 0.28);
   }
   50% {
-    box-shadow: 0 0 18px 2px rgba(0, 237, 100, 0.48);
+    box-shadow: 0 0 18px 2px rgba(0, 237, 100, 0.45);
   }
 }
 
 .glow-cta {
-  animation: pulseGlow 1.9s ease-in-out infinite;
+  animation: pulseGlow 2s ease-in-out infinite;
 }
 
 @keyframes popSlide {
@@ -61,7 +64,7 @@ body {
 
 @keyframes dashFlow {
   to {
-    stroke-dashoffset: -24;
+    stroke-dashoffset: -28;
   }
 }
 
@@ -70,9 +73,75 @@ body {
   animation: dashFlow 750ms linear infinite;
 }
 
+@keyframes healArcFlow {
+  0% {
+    stroke-dashoffset: 220;
+    opacity: 0.2;
+  }
+  30% {
+    opacity: 1;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+}
+
+.heal-arc {
+  stroke-dasharray: 220;
+  animation: healArcFlow 900ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes laserZap {
+  0% {
+    opacity: 0;
+    stroke-width: 1;
+  }
+  20% {
+    opacity: 1;
+    stroke-width: 4;
+  }
+  100% {
+    opacity: 0.85;
+    stroke-width: 2;
+  }
+}
+
+.laser-beam {
+  animation: laserZap 380ms ease-out forwards;
+}
+
+@keyframes shipHover {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-2.5px);
+  }
+}
+
+.ship-hover {
+  animation: shipHover 2.2s ease-in-out infinite;
+}
+
+@keyframes slowSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.spin-slow {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: slowSpin 9s linear infinite;
+}
+
 .sw-track {
-  width: 36px;
-  height: 20px;
+  width: 34px;
+  height: 19px;
   border-radius: 999px;
   padding: 2px;
   display: inline-flex;
@@ -83,12 +152,12 @@ body {
 }
 
 .sw-thumb {
-  width: 16px;
-  height: 16px;
+  width: 15px;
+  height: 15px;
   border-radius: 999px;
   transition: transform 150ms ease;
 }
 
 .sw-on .sw-thumb {
-  transform: translateX(16px);
+  transform: translateX(15px);
 }
