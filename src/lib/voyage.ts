@@ -235,4 +235,4 @@ export async function judgeIntentWithVoyageRerank(prompt: string): Promise<{
   };
 }
 
-export { cosineSimilarity } from "@benjamintsai0212/vibeshield";
+export { cosineSimilarity } from "immunogate";

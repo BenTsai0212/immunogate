@@ -5,10 +5,10 @@ import { createInterface } from "node:readline/promises";
 import { stdin as input, stdout as output } from "node:process";
 import { config as loadDotenv } from "dotenv";
 import {
-  createVibeShield,
+  createImmunoGate,
   DEFAULT_RED_TEAM_SUITE,
+  IMMUNOGATE_VERSION,
   resolveEmbeddingProvider,
-  VIBESHIELD_VERSION,
 } from "./index.js";
 import {
   formatRedTeamScorecard,
@@ -29,11 +29,11 @@ function loadProjectEnv(cwd: string): void {
 function printHelp(): void {
   const c = getPalette(output.isTTY);
   console.log(`
-${c.bold}${c.green}🛡️  VibeShield CLI${c.reset} ${c.dim}v${VIBESHIELD_VERSION}${c.reset}
-${c.dim}5-line, self-healing MongoDB Atlas security layer for vibe-coded RAG & AI apps.${c.reset}
+${c.bold}${c.green}🛡️  ImmunoGate CLI${c.reset} ${c.dim}v${IMMUNOGATE_VERSION} · Built for MongoDB Atlas${c.reset}
+${c.dim}Self-healing 3-gate AI security layer for MongoDB Atlas RAG & AI apps.${c.reset}
 
 ${c.bold}Usage:${c.reset}
-  npx vibeshield <command> [options]
+  npx immunogate <command> [options]
 
 ${c.bold}Commands:${c.reset}
   ${c.cyan}init${c.reset}      Provision MongoDB collections, native TTL index, Atlas Vector Search
@@ -44,7 +44,7 @@ ${c.bold}Commands:${c.reset}
 
 ${c.bold}Common Options:${c.reset}
   --uri <mongodb_uri>       Override MONGODB_URI from .env.local / .env
-  --db <name>               Target database name (default: vibeshield)
+  --db <name>               Target database name (default: immunogate)
   --docs <collection>       Optional RAG docs collection for Gate 1 RBAC testing
   --pack <owasp|minimal|none>  Starter antibody pack for init (default: owasp)
   --write-rules <cursor|agents|both|none>  Generate coding-agent rules (default: both)
@@ -62,7 +62,7 @@ async function runInit(flags: Record<string, string | boolean>): Promise<void> {
   const nonInteractive = Boolean(flags.yes) || !input.isTTY;
 
   let mongoUri = typeof flags.uri === "string" ? flags.uri : process.env.MONGODB_URI || "";
-  let dbName = typeof flags.db === "string" ? flags.db : process.env.MONGODB_DB || "vibeshield";
+  let dbName = typeof flags.db === "string" ? flags.db : process.env.MONGODB_DB || "immunogate";
   let docsCollection = typeof flags.docs === "string" ? flags.docs : undefined;
   let seedPack = (typeof flags.pack === "string" ? flags.pack : "owasp") as
     | "owasp"
@@ -74,7 +74,7 @@ async function runInit(flags: Record<string, string | boolean>): Promise<void> {
     | "both"
     | "none";
 
-  console.log(`\n${c.bold}${c.green}🛡️  VibeShield Init${c.reset} ${c.dim}v${VIBESHIELD_VERSION}${c.reset}\n`);
+  console.log(`\n${c.bold}${c.green}🛡️  ImmunoGate Init${c.reset} ${c.dim}v${IMMUNOGATE_VERSION} · Built for MongoDB Atlas${c.reset}\n`);
 
   if (!nonInteractive) {
     const rl = createInterface({ input, output });
@@ -110,7 +110,7 @@ async function runInit(flags: Record<string, string | boolean>): Promise<void> {
   console.log(`${c.dim}→ Embedding provider:${c.reset} ${c.bold}${provider}${c.reset}`);
   console.log(`${c.dim}→ Provisioning MongoDB collections, TTL index, vector indexes & antibodies...${c.reset}`);
 
-  const shield = createVibeShield({ mongoUri, dbName });
+  const shield = createImmunoGate({ mongoUri, dbName });
   try {
     const res = await shield.provision({
       seedPack,
@@ -148,7 +148,7 @@ async function runInit(flags: Record<string, string | boolean>): Promise<void> {
 
     console.log(`\n${c.bold}${c.cyan}Next steps — drop into your RAG route (5 lines):${c.reset}\n`);
     console.log(`${c.dim}${buildQuickstartSnippet(dbName, docsCollection)}${c.reset}\n`);
-    console.log(`${c.bold}Verify defenses anytime:${c.reset} ${c.cyan}npx vibeshield test${c.reset}\n`);
+    console.log(`${c.bold}Verify defenses anytime:${c.reset} ${c.cyan}npx immunogate test${c.reset}\n`);
   } finally {
     await shield.close();
   }
@@ -157,13 +157,13 @@ async function runInit(flags: Record<string, string | boolean>): Promise<void> {
 async function runTest(flags: Record<string, string | boolean>): Promise<void> {
   const c = getPalette(output.isTTY);
   const mongoUri = typeof flags.uri === "string" ? flags.uri : process.env.MONGODB_URI;
-  const dbName = typeof flags.db === "string" ? flags.db : process.env.MONGODB_DB || "vibeshield";
+  const dbName = typeof flags.db === "string" ? flags.db : process.env.MONGODB_DB || "immunogate";
   const docsCollection = typeof flags.docs === "string" ? flags.docs : undefined;
   const jsonOutput = Boolean(flags.json);
   const minScore = typeof flags["min-score"] === "string" ? Number(flags["min-score"]) : 80;
 
   if (!mongoUri || !mongoUri.startsWith("mongodb")) {
-    console.error(`${c.red}✖ MONGODB_URI is required for \`vibeshield test\`.${c.reset}`);
+    console.error(`${c.red}✖ MONGODB_URI is required for \`immunogate test\`.${c.reset}`);
     process.exit(1);
   }
 
@@ -173,7 +173,7 @@ async function runTest(flags: Record<string, string | boolean>): Promise<void> {
     );
   }
 
-  const shield = createVibeShield({ mongoUri, dbName });
+  const shield = createImmunoGate({ mongoUri, dbName });
   try {
     const report = await shield.runRedTeam(DEFAULT_RED_TEAM_SUITE, { docsCollection });
 
@@ -199,14 +199,14 @@ async function runTest(flags: Record<string, string | boolean>): Promise<void> {
 async function runStatus(flags: Record<string, string | boolean>): Promise<void> {
   const c = getPalette(output.isTTY);
   const mongoUri = typeof flags.uri === "string" ? flags.uri : process.env.MONGODB_URI;
-  const dbName = typeof flags.db === "string" ? flags.db : process.env.MONGODB_DB || "vibeshield";
+  const dbName = typeof flags.db === "string" ? flags.db : process.env.MONGODB_DB || "immunogate";
 
   if (!mongoUri || !mongoUri.startsWith("mongodb")) {
     console.error(`${c.red}✖ MONGODB_URI is not configured.${c.reset}`);
     process.exit(1);
   }
 
-  const shield = createVibeShield({ mongoUri, dbName });
+  const shield = createImmunoGate({ mongoUri, dbName });
   try {
     const [policy, antibodies, quarantine] = await Promise.all([
       shield.getPolicy(),
@@ -219,7 +219,7 @@ async function runStatus(flags: Record<string, string | boolean>): Promise<void>
       return;
     }
 
-    console.log(`\n${c.bold}${c.green}🛡️  VibeShield Live Status${c.reset} ${c.dim}(db: ${dbName})${c.reset}`);
+    console.log(`\n${c.bold}${c.green}🛡️  ImmunoGate Live Status${c.reset} ${c.dim}(db: ${dbName})${c.reset}`);
     console.log(`${c.dim}${"─".repeat(52)}${c.reset}`);
     console.log(`  Policy Version : ${c.bold}v${policy.version.toFixed(1)}${c.reset} (${policy.mode} mode)`);
     console.log(`  Gate 1 RBAC    : ${policy.rbac ? `${c.green}ON` : `${c.red}OFF`}${c.reset}`);
@@ -237,7 +237,7 @@ async function main(): Promise<void> {
   const { command, flags } = parseCliArgs(process.argv.slice(2));
 
   if (flags.version || command === "version") {
-    console.log(`vibeshield v${VIBESHIELD_VERSION}`);
+    console.log(`immunogate v${IMMUNOGATE_VERSION}`);
     return;
   }
 
@@ -264,23 +264,23 @@ async function main(): Promise<void> {
   if (command === "studio") {
     const c = getPalette(output.isTTY);
     const mongoUri = typeof flags.uri === "string" ? flags.uri : process.env.MONGODB_URI;
-    const dbName = typeof flags.db === "string" ? flags.db : process.env.MONGODB_DB || "vibeshield";
+    const dbName = typeof flags.db === "string" ? flags.db : process.env.MONGODB_DB || "immunogate";
     const port = typeof flags.port === "string" ? Number(flags.port) : 4111;
 
     if (!mongoUri || !mongoUri.startsWith("mongodb")) {
-      console.error(`${c.red}✖ MONGODB_URI is required to launch VibeShield Studio.${c.reset}`);
+      console.error(`${c.red}✖ MONGODB_URI is required to launch ImmunoGate Studio.${c.reset}`);
       process.exit(1);
     }
 
-    const shield = createVibeShield({ mongoUri, dbName });
+    const shield = createImmunoGate({ mongoUri, dbName });
     const server = createStudioServer({ shield, dbName });
 
     await new Promise<void>((resolve) => {
       server.listen(port, "127.0.0.1", () => resolve());
     });
 
-    console.log(`\n${c.bold}${c.green}🛡️  VibeShield Developer Studio running!${c.reset}`);
-    console.log(`   ${c.cyan}→ http://localhost:${port}${c.reset}  ${c.dim}(db: ${dbName})${c.reset}`);
+    console.log(`\n${c.bold}${c.green}🛡️  ImmunoGate Developer Studio running!${c.reset}`);
+    console.log(`   ${c.cyan}→ http://localhost:${port}${c.reset}  ${c.dim}(MongoDB Atlas db: ${dbName})${c.reset}`);
     console.log(`   ${c.dim}Press Ctrl+C to stop.${c.reset}\n`);
 
     const shutdown = async () => {
@@ -293,11 +293,11 @@ async function main(): Promise<void> {
     return;
   }
 
-  console.error(`Unknown command "${command}". Run \`npx vibeshield --help\` for usage.`);
+  console.error(`Unknown command "${command}". Run \`npx immunogate --help\` for usage.`);
   process.exit(1);
 }
 
 main().catch((err) => {
-  console.error(`✖ VibeShield CLI error:`, err instanceof Error ? err.message : err);
+  console.error(`✖ ImmunoGate CLI error:`, err instanceof Error ? err.message : err);
   process.exit(1);
 });

@@ -114,3 +114,7 @@ export function withVibeShield<TBody = Record<string, unknown>>(
     });
   };
 }
+
+export const withImmunoGate = withVibeShield;
+export type ImmunoGateNextContext<TBody = Record<string, unknown>> = VibeShieldNextContext<TBody>;
+export type WithImmunoGateOptions<TBody = Record<string, unknown>> = WithVibeShieldOptions<TBody>;

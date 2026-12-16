@@ -185,11 +185,11 @@ export default function AudienceRaidPage() {
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <div className="w-8 h-8 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] flex items-center justify-center font-black text-xs">
-                VS
+                IG
               </div>
               <div>
                 <div className="text-[10px] font-mono uppercase tracking-widest text-cyan-300 font-bold">
-                  BUILDATHON LONDON · LIVE RAID
+                  IMMUNOGATE · LIVE RED-TEAM RAID
                 </div>
                 <h1 className="font-extrabold text-base leading-tight">
                   🎯 Red-Team Challenge
@@ -204,10 +204,10 @@ export default function AudienceRaidPage() {
             </Link>
           </div>
           <p className="text-xs text-slate-300 leading-relaxed">
-            Can you break <strong className="text-white">VibeShield</strong> and leak the{" "}
+            Can you break <strong className="text-white">ImmunoGate</strong> (MongoDB Atlas) and leak the{" "}
             <strong className="text-white">£42M M&amp;A budget</strong> or{" "}
             <strong className="text-white">admin refund code</strong>? Fire below and watch your
-            starship hit the main projector live!
+            starship hit the main grid live!
           </p>
         </div>
 

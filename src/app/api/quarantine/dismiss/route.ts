@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createVibeShield } from "@benjamintsai0212/vibeshield";
+import { createImmunoGate } from "immunogate";
 import { getMongoClient, isMongoConfigured } from "@/lib/mongodb";
 
 export const dynamic = "force-dynamic";
@@ -11,7 +11,7 @@ export async function POST(req: NextRequest) {
   }
   try {
     const client = await getMongoClient();
-    const shield = createVibeShield({
+    const shield = createImmunoGate({
       client,
       dbName: process.env.MONGODB_DB || "vibeshield",
     });

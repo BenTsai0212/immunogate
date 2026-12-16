@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createVibeShield } from "@benjamintsai0212/vibeshield";
+import { createImmunoGate } from "immunogate";
 import { getMongoClient, isMongoConfigured } from "@/lib/mongodb";
 import { enforceRateLimit } from "@/lib/rateLimit";
 
@@ -8,7 +8,7 @@ export const runtime = "nodejs";
 
 async function getShield() {
   const client = await getMongoClient();
-  return createVibeShield({
+  return createImmunoGate({
     client,
     dbName: process.env.MONGODB_DB || "vibeshield",
   });

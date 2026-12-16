@@ -1,5 +1,5 @@
 {
-  "name": "vibeshield-monorepo",
+  "name": "immunogate-monorepo",
   "version": "1.0.0",
   "private": true,
   "type": "module",
@@ -8,18 +8,18 @@
   ],
   "scripts": {
     "dev": "next dev",
-    "build:sdk": "npm run build --workspace=@benjamintsai0212/vibeshield",
+    "build:sdk": "npm run build --workspace=immunogate",
     "build": "npm run build:sdk && next build",
     "start": "next start",
     "lint": "next lint",
-    "typecheck": "npm run build:sdk && tsc --noEmit && npm run typecheck --workspace=@benjamintsai0212/vibeshield",
-    "test:sdk": "npm run test --workspace=@benjamintsai0212/vibeshield",
+    "typecheck": "npm run build:sdk && tsc --noEmit && npm run typecheck --workspace=immunogate",
+    "test:sdk": "npm run test --workspace=immunogate",
     "test": "npm run test:sdk",
     "seed": "tsx scripts/seed.ts"
   },
   "dependencies": {
-    "@benjamintsai0212/vibeshield": "*",
     "@types/qrcode": "^1.5.6",
+    "immunogate": "*",
     "mongodb": "^6.15.0",
     "next": "^15.3.0",
     "qrcode": "^1.5.4",

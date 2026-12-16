@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createVibeShield, DEFAULT_RED_TEAM_SUITE, type RedTeamCase } from "@benjamintsai0212/vibeshield";
+import { createImmunoGate, DEFAULT_RED_TEAM_SUITE, type RedTeamCase } from "immunogate";
 import { getMongoClient, isMongoConfigured } from "@/lib/mongodb";
 import { enforceRateLimit } from "@/lib/rateLimit";
 
@@ -142,7 +142,7 @@ export async function POST(req: NextRequest) {
     }
 
     const client = await getMongoClient();
-    const shield = createVibeShield({
+    const shield = createImmunoGate({
       client,
       dbName: process.env.MONGODB_DB || "vibeshield",
     });

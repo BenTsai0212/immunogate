@@ -37,7 +37,7 @@ test("upsertAgentRulesFile creates, appends, and updates idempotently without du
     });
     assert.equal(second.status, "updated");
     const content = readFileSync(second.path, "utf8");
-    assert.equal(content.split("VIBESHIELD_RULES_START").length - 1, 1);
+    assert.equal(content.split("IMMUNOGATE_RULES_START").length - 1, 1);
     assert.match(content, /prod_db/);
     assert.match(content, /kb_docs/);
 
@@ -47,7 +47,7 @@ test("upsertAgentRulesFile creates, appends, and updates idempotently without du
     assert.equal(appended.status, "appended");
     const agentsContent = readFileSync(appended.path, "utf8");
     assert.match(agentsContent, /Existing Project Rules/);
-    assert.match(agentsContent, /VIBESHIELD_RULES_START/);
+    assert.match(agentsContent, /IMMUNOGATE_RULES_START/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

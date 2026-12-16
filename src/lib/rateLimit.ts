@@ -69,7 +69,7 @@ export function enforceRateLimit(
     const retryAfterSec = Math.max(1, Math.ceil((oldest + rule.windowMs - now) / 1000));
     return NextResponse.json(
       {
-        error: `Playground rate limit reached (${rule.limit}/${Math.round(rule.windowMs / 1000)}s). Please wait ${retryAfterSec}s — or run \`npx vibeshield studio\` locally with your own MongoDB Atlas cluster!`,
+        error: `Playground rate limit reached (${rule.limit}/${Math.round(rule.windowMs / 1000)}s). Please wait ${retryAfterSec}s — or run \`npx immunogate studio\` locally with your own MongoDB Atlas cluster!`,
         rateLimited: true,
         retryAfterSec,
       },
