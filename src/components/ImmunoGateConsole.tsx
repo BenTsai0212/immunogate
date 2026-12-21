@@ -243,6 +243,7 @@ export default function ImmunoGateConsole() {
   const [savingAb, setSavingAb] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [copiedNpm, setCopiedNpm] = useState(false);
+  const [fallbackNotice, setFallbackNotice] = useState<string | null>(null);
 
   const isZh = lang === "zh";
 
@@ -380,35 +381,37 @@ export default function ImmunoGateConsole() {
       const { ok, data } = await postJson("/api/evaluate", {
         ...params,
         sessionId: sessionIdRef.current || undefined,
-        ...(!configured.liveMode
-          ? {
-              previewPolicy: {
-                rbac: policy.rbac,
-                cache: policy.cache,
-                mode: policy.mode,
-                iff: policy.iff,
-                ttlSec: policy.ttlSec,
-              },
-              previewPromotedFamilies,
-            }
-          : {}),
+        previewPolicy: {
+          rbac: policy.rbac,
+          cache: policy.cache,
+          mode: policy.mode,
+          iff: policy.iff,
+          ttlSec: policy.ttlSec,
+        },
+        previewPromotedFamilies,
       });
       if (!ok) {
         setBannerErr(String(data.error || "Evaluation failed"));
         return;
       }
       const ev = data as unknown as EvaluationResult;
+      if (ev.fallbackNotice) {
+        setFallbackNotice(ev.fallbackNotice);
+      }
       setChatHistory((prev) => [...prev, ev].slice(-12));
       setSelectedEventId(ev.eventId);
-      setQuota((prev) =>
-        prev && prev.enforced
-          ? {
-              ...prev,
-              used: Math.min(prev.limit, prev.used + 1),
-              remaining: Math.max(0, prev.remaining - 1),
-            }
-          : prev
-      );
+      setQuota((prev) => {
+        if (!prev || !prev.enforced) return prev;
+        if (ev.fallbackReason === "quota_exceeded") {
+          return { ...prev, used: prev.limit, remaining: 0 };
+        }
+        if (!ev.liveMode) return prev;
+        return {
+          ...prev,
+          used: Math.min(prev.limit, prev.used + 1),
+          remaining: Math.max(0, prev.remaining - 1),
+        };
+      });
       if (ev.quarantineId) {
         setQuarantineList((prev) => [
           {
@@ -543,7 +546,11 @@ export default function ImmunoGateConsole() {
         setBannerErr(String(data.error || "Audit failed"));
         return;
       }
-      setAuditReport(data as unknown as StudioAuditReport);
+      const report = data as unknown as StudioAuditReport;
+      if (report.fallbackNotice && report.fallbackReason !== "preview_only") {
+        setFallbackNotice(report.fallbackNotice);
+      }
+      setAuditReport(report);
       void refreshState();
     } finally {
       setIsAuditing(false);
@@ -940,6 +947,24 @@ export default function ImmunoGateConsole() {
             <div className="rounded-xl bg-rose-950/60 border border-rose-500/50 px-3.5 py-2 text-xs text-rose-200 flex items-center justify-between gap-2">
               <span>{bannerErr}</span>
               <button type="button" onClick={() => setBannerErr(null)} className="font-bold cursor-pointer">
+                ✕
+              </button>
+            </div>
+          )}
+
+          {fallbackNotice && (
+            <div className="rounded-xl bg-amber-950/45 border border-amber-400/40 px-3.5 py-2 text-xs text-amber-200 flex items-center justify-between gap-2">
+              <span className="flex items-center gap-2">
+                <span className="px-1.5 py-0.5 rounded bg-amber-400/15 border border-amber-400/40 font-mono text-[10px] font-bold text-amber-300 shrink-0">
+                  PREVIEW SIM
+                </span>
+                <span>{fallbackNotice}</span>
+              </span>
+              <button
+                type="button"
+                onClick={() => setFallbackNotice(null)}
+                className="font-bold text-amber-300 hover:text-white cursor-pointer shrink-0"
+              >
                 ✕
               </button>
             </div>
