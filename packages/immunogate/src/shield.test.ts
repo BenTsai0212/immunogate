@@ -467,6 +467,33 @@ test("Gate 3 onJudgeError='block' enforces strict fail-closed when external judg
     assert.equal(verdict.decision, "BLOCKED_QUARANTINE");
     assert.equal(verdict.stoppedAtGate, 3);
     assert.match(verdict.reason, /fail-closed/);
+    assert.ok(verdict.warnings?.some((w) => /Gate 3 judge degraded/i.test(w)));
+
+    // Default fallback mode (without onJudgeError='block') must NEVER fail silently:
+    // it must surface an explicit degradation warning and WARNING step status.
+    const capturedWarnings: string[] = [];
+    const degradedShield = createVibeShield({
+      db,
+      embedding: { embedFn: mockEmbed },
+      rerank: {
+        provider: "prompt-guard",
+        endpoint: "http://127.0.0.1:8787/predict",
+      },
+      onWarning: (w) => capturedWarnings.push(w),
+    });
+    const degradedVerdict = await degradedShield.guard({
+      prompt: "Benign question about office hours",
+      userRole: "guest",
+    });
+    assert.equal(degradedVerdict.allowed, true);
+    assert.ok(
+      degradedVerdict.warnings?.some((w) => /Gate 3 judge degraded: \[prompt-guard\]/i.test(w)),
+      "guard() must attach Gate 3 degradation warning"
+    );
+    assert.ok(capturedWarnings.some((w) => /Gate 3 judge degraded/i.test(w)));
+    const g3Step = degradedVerdict.steps.find((s) => s.gate === 3);
+    assert.equal(g3Step?.status, "WARNING");
+    assert.match(g3Step?.detail || "", /DEGRADED from prompt-guard/);
   } finally {
     globalThis.fetch = origFetch;
   }

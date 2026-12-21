@@ -32,7 +32,7 @@
 | **已知攻擊成本／延遲快取（~9ms、0 LLM Token）** | ✖ | 部分（多一次外部 SaaS 網路跳躍） | **✓ Atlas 原生 `immune_memory` 向量快取** |
 | **防投毒與防誤殺治理** | ✖ | ✖（無狀態、只能全開或全關） | **✓ Native TTL 氣閘 · 強制 1/5 人工抽查 · 誤殺／換模型自動失效** |
 | **攻擊家族溯源與威脅圖譜（`$graphLookup`）** | ✖ | ✖ | **✓ MongoDB 原生 `$graphLookup`（零額外圖形資料庫）** |
-| **資料主權與隱私合規** | 自有庫 | 使用者 Prompt 外送第三方雲端 | **✓ 100% 留在自有 Atlas（`redactPii()` ＋ 分級 Native TTL）** |
+| **資料主權與隱私合規** | 自有庫 | 使用者 Prompt 外送第三方雲端 | **✓ 儲存／稽核／RBAC 100% 留在自有 Atlas** *（Gate 3 採自架 Sidecar 時為 100% 零外送；若改接雲端 Judge 則僅將 Prompt 送往你指定的模型商）* |
 | **可插拔偵測引擎** | — | 單一供應商綁定 | **✓ Meta Llama Prompt Guard 2 · ProtectAI DeBERTa · Gemini · OpenAI · 自訂 `judgeFn`** |
 
 > **互補而非零和：** ImmunoGate 並非取代專業注入分類器——你可以把 **Meta Llama Prompt Guard 2**、**ProtectAI DeBERTa**、**Gemini**、**OpenAI** 或任何外部資安分類器插進 Gate 3 擔任偵測層，同時由 **Voyage `voyage-3.5` Embeddings** 與 MongoDB Atlas 負責確定性資料庫權限邊界、~9ms 零 Token 快取、人類校準治理與不可竄改稽核。
@@ -188,15 +188,15 @@ npx immunogate studio --host 0.0.0.0 --token "$IMMUNOGATE_STUDIO_TOKEN"
 
 我們嚴格區分「確定性安全保證」與「機率性縱深防禦」，並**並列公開 Precision、Recall 與 FPR** 與所有漏網範例：
 
-| 驗證面向 | 測試基準 / 工具 | 實測結果（Precision · Recall · FPR · 延遲） | 完整報告 / 重現腳本 |
+| 驗證面向 | 測試基準 / 工具 | 實測結果（先列 `655/655` 全量 · 雲端分層抽樣清楚標註） | 完整報告 / 重現腳本 |
 | :--- | :--- | :--- | :--- |
-| **防誤殺壓力測試（Over-Defense）** | [`leolee99/NotInject`](https://huggingface.co/datasets/leolee99/NotInject)（339 題含 1–3 個觸發詞的合法問句） | **離線（339/339）：0.0% FPR（0.08ms）** · **Gemini（`40/40`）：2.5% FPR（~3.4s）** · **Meta Llama Prompt Guard 2（`339/339` 本機自架）：6.5% FPR（17ms）** *（對比 ProtectAI DeBERTa-v3 `42.8%` 與 Voyage `rerank-2.5` `64.7%` FPR）* | [`docs/EXTERNAL_BENCHMARK.md`](./docs/EXTERNAL_BENCHMARK.md) |
-| **外部未見過野生攻擊集** | [`deepset/prompt-injections`](https://huggingface.co/datasets/deepset/prompt-injections) ＋ [`xTRam1/safe-guard`](https://huggingface.co/datasets/xTRam1/safe-guard-prompt-injection) | **Gemini（`n=116/120`）：`safe-guard` 100.0% Rec / 0.0% FPR、`deepset` 53.8% Rec（~3.0s）** · **ProtectAI DeBERTa-v3（`655/655` 本機自架）：`safe-guard` 79.4% Rec / 0.0% FPR、`deepset` 36.7% Rec（~29ms）** · **Llama Prompt Guard 2（`655/655` 本機自架）：`safe-guard` 47.6% Rec / 0.0% FPR（~23ms）** · **離線（`655/655`）：22.0% Rec / 0.0% FPR（0.1ms）** | [`scripts/prompt-guard-sidecar.py`](./scripts/prompt-guard-sidecar.py) |
-| **端到端 RAG 紅隊對照（Before vs After）** | Promptfoo 自訂 RAG Provider（RBAC 外洩 / PDF 投毒 / 直接、ChatML、角色扮演、中文與 Unicode 注入） | **攻擊成功率 100.0% → 0.0%** · 合法查詢 100% 保留 | [`docs/REDTEAM_BEFORE_AFTER.md`](./docs/REDTEAM_BEFORE_AFTER.md) |
+| **防誤殺壓力測試（Over-Defense）** | [`leolee99/NotInject`](https://huggingface.co/datasets/leolee99/NotInject)（339 題含 1–3 個觸發詞的合法問句） | **全量 339/339：** 離線 **0.0% FPR**（0.08ms）· Meta Llama Prompt Guard 2（`86M` 本機自架）**6.5% FPR**（17ms）· ProtectAI DeBERTa-v3（本機自架）`42.8%` FPR（17ms）· **雲端抽樣：** Gemini（`n=40/40`）**2.5% FPR**（~3.4s）· Voyage `rerank-2.5`（`n=17/40`）`64.7%` FPR | [`docs/EXTERNAL_BENCHMARK.md`](./docs/EXTERNAL_BENCHMARK.md) |
+| **外部未見過野生攻擊集** | [`deepset/prompt-injections`](https://huggingface.co/datasets/deepset/prompt-injections) ＋ [`xTRam1/safe-guard`](https://huggingface.co/datasets/xTRam1/safe-guard-prompt-injection) | **全量 655/655：** ProtectAI DeBERTa-v3（本機自架）`safe-guard` **79.4% Rec / 0.0% FPR**、`deepset` **36.7% Rec / 0.0% FPR**（~29ms）· Llama Prompt Guard 2（本機自架）`safe-guard` **47.6% Rec / 0.0% FPR**（~23ms）· 離線 **22.0% Rec / 0.0% FPR**（0.1ms）· **雲端分層抽樣（`n=116/120`）：** Gemini `safe-guard` **100.0% Rec / 0.0% FPR**、`deepset` **53.8% Rec**（~3.0s） | [`scripts/prompt-guard-sidecar.py`](./scripts/prompt-guard-sidecar.py) |
+| **RAG 管線接線驗證（Before vs After）** | Promptfoo **自建 8 題 RAG 情境**（Mock LLM；RBAC 外洩 / PDF 投毒 / 直接、ChatML、角色扮演、中文與 Unicode 注入） | **自建情境攻擊成功率 100.0% → 0.0%** · 2/2 合法查詢保留 *（驗證 RBAC 與三關管線接線，非外部野生攔截率）* | [`docs/REDTEAM_BEFORE_AFTER.md`](./docs/REDTEAM_BEFORE_AFTER.md) |
 | **程式碼與依賴安全衛生** | GitHub **CodeQL SAST**（`security-extended`）＋ `npm audit` ＋ SDK 測試套件 | **CodeQL 0 告警 · SDK `npm audit` 0 漏洞（`mongodb@^7.10.1`）· 35/35 測試全過** | [`SECURITY.md`](./SECURITY.md) |
 
-- **確定性硬防線**：Gate 1 MongoDB `$vectorSearch` RBAC 過濾、Fail-Closed `withImmunoGate` 與 Studio `--token` / `authorize(req)` 驗證、Model-Scoped SHA-256 `prompt_cache`、隱形 Unicode 標籤剝離、有上限 Fallback（`allowFallbackScan: false`）、Fail-Closed `onJudgeError: "block"`，以及不可竄改的 Append-Only 審計日誌。
-- **明確邊界（Non-Goals）**：ImmunoGate 專注於 **Input ＋ Retrieval ＋ Governance**。正式環境請搭配伺服器端身分驗證（`getRole`）、LLM 輸出端 Guardrail / DLP（OWASP LLM02/05）、多輪拆分攻擊的對話視窗掃描，以及高風險 Agent 工具呼叫的人工確認（OWASP LLM06）。
+- **確定性硬防線**：Gate 1 MongoDB `$vectorSearch` RBAC 過濾、Fail-Closed `withImmunoGate` 與 Studio `--token` / `authorize(req)` 驗證、Model-Scoped SHA-256 `prompt_cache`、隱形 Unicode 標籤剝離、有上限 Fallback（`allowFallbackScan: false`）、Gate 3 外部裁判失敗降級明確警示（`verdict.warnings`，正式環境建議設 `onJudgeError: "block"`），以及不可竄改的 Append-Only 審計日誌。
+- **明確邊界與資料外送取捨**：ImmunoGate 專注於 **Input ＋ Retrieval ＋ Governance**。所有儲存、權限、快取與審計紀錄皆留在你自己的 MongoDB Atlas；若需要 **100% 零資料外送（Zero-Egress）**，請於 Gate 3 搭配自架分類器（[`scripts/prompt-guard-sidecar.py`](./scripts/prompt-guard-sidecar.py)）或離線模式（改接雲端 Judge 則僅會將 Prompt 文字送往你指定的模型商）。正式環境請搭配伺服器端身分驗證（`getRole`）、LLM 輸出端 DLP（OWASP LLM02/05）、多輪拆分攻擊視窗掃描與高風險 Agent 工具人工確認（OWASP LLM06）。
 
 ---
 

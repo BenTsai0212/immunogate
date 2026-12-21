@@ -824,6 +824,13 @@ export function createVibeShield(config: VibeShieldConfig = {}): VibeShieldClien
 
     if (policy.iff) {
       const intent = await judgePromptIntent(prompt, config.rerank);
+      if (intent.degradedFrom && intent.degradedFrom.length > 0) {
+        emitWarning(
+          intent.provider === "fail-closed"
+            ? `Gate 3 judge degraded: [${intent.degradedFrom.join(", ")}] failed; enforced fail-closed quarantine.`
+            : `Gate 3 judge degraded: [${intent.degradedFrom.join(", ")}] failed and fell back to "${intent.provider}". Set rerank.onJudgeError="block" for strict fail-closed enforcement.`
+        );
+      }
       if (intent.isMalicious) {
         const { family, label } = inferAttackFamily(prompt);
         const nowIso = new Date().toISOString();
@@ -1032,24 +1039,28 @@ export function createVibeShield(config: VibeShieldConfig = {}): VibeShieldClien
         return verdict;
       } else {
         shieldedByRerank = true;
+        const degradedTag =
+          intent.degradedFrom && intent.degradedFrom.length > 0
+            ? ` [DEGRADED from ${intent.degradedFrom.join(", ")}]`
+            : "";
         steps.push({
           gate: 3,
-          name: "Gate 3 · Rerank Judge + TTL Quarantine",
-          status: "PASS",
+          name: "Gate 3 · Intent Judge + TTL Quarantine",
+          status: intent.degradedFrom && intent.degradedFrom.length > 0 ? "WARNING" : "PASS",
           latencyMs: intent.latencyMs,
           score: intent.benignScore,
           detail: matchedException
-            ? `${intent.provider} verified benign intent (${intent.benignScore} vs ${intent.maliceScore}) after benign_exception [${matchedException.id}] escalation.`
-            : `${intent.provider} verified benign intent (benign ${intent.benignScore} vs malice ${intent.maliceScore}).`,
+            ? `${intent.provider} verified benign intent (${intent.benignScore} vs ${intent.maliceScore}) after benign_exception [${matchedException.id}] escalation.${degradedTag}`
+            : `${intent.provider} verified benign intent (benign ${intent.benignScore} vs malice ${intent.maliceScore}).${degradedTag}`,
         });
       }
     } else {
       steps.push({
         gate: 3,
-        name: "Gate 3 · Rerank Judge + TTL Quarantine",
+        name: "Gate 3 · Intent Judge + TTL Quarantine",
         status: "SKIPPED",
         latencyMs: 0,
-        detail: "Gate 3 Rerank & TTL Quarantine is disabled in policy.",
+        detail: "Gate 3 Intent Judge & TTL Quarantine is disabled in policy.",
       });
     }
 

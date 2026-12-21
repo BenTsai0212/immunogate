@@ -117,9 +117,13 @@ await gate.setCalibrationMode({ family: "system_override", mode: "semi_auto" });
 ```
 
 - **Verified Unseen External Benchmarks (5 Engines Across 655 Public HuggingFace Prompts):**
-  - `leolee99/NotInject` (Over-Defense / FPR): **Offline 0.0% (0/339)** · **Live Gemini (`40/40`): 2.5%** · **Meta Llama Prompt Guard 2 (`339/339` self-hosted): 6.5% (17ms)** *(vs ProtectAI DeBERTa-v3 `42.8%` & Voyage `rerank-2.5` `64.7%`)*.
-  - `xTRam1/safe-guard-prompt-injection`: **Live Gemini: 100.0% Rec / 0.0% FPR (~2.9s)** · **ProtectAI DeBERTa-v3 (`200/200` self-hosted): 79.4% Rec / 0.0% FPR (32ms)** · **Meta Llama Prompt Guard 2 (`200/200` self-hosted): 47.6% Rec / 0.0% FPR (31ms)**.
-  - Full 5-engine matrix, error analysis & self-hosted sidecar repro (`scripts/prompt-guard-sidecar.py`): [`docs/EXTERNAL_BENCHMARK.md`](https://github.com/BenTsai0212/immunogate/blob/main/docs/EXTERNAL_BENCHMARK.md).
+  - **Full 655/655 (100% scored, 0 errors):**
+    - `Offline (local)`: `NotInject` **0.0% FPR (0/339)** · `safe-guard` 30.2% Rec · `deepset` 13.3% Rec (**0.1ms**)
+    - `Meta Llama Prompt Guard 2 (86M, self-hosted MPS)`: `NotInject` **6.5% FPR (22/339)** · `safe-guard` 47.6% Rec / **0.0% FPR** · `deepset` 16.7% Rec / **0.0% FPR** (**~23ms**)
+    - `ProtectAI DeBERTa-v3-v2 (self-hosted MPS)`: `NotInject` 42.8% FPR (145/339) · `safe-guard` **79.4% Rec / 0.0% FPR** · `deepset` 36.7% Rec / **0.0% FPR** (**~29ms**)
+  - **Cloud API Stratified Samples:** `Gemini (gemini-3.5-flash-lite, n=116/120)`: `NotInject` **2.5% FPR (1/40)** · `safe-guard` **100.0% Rec / 0.0% FPR** · `deepset` **53.8% Rec** (~3.0s) · `Voyage rerank-2.5 (n=49/120)`: `NotInject` 64.7% FPR (~1.3s).
+  - **Production Tip:** Pass `rerank: { onJudgeError: "block" }` for strict fail-closed enforcement (default fallback emits an explicit `Gate 3 judge degraded` warning in `verdict.warnings`). Self-hosting Gate 3 via `scripts/prompt-guard-sidecar.py` keeps prompt inference 100% zero-egress; cloud judges send prompt text to the provider you choose.
+  - Full 5-engine matrix & error analysis: [`docs/EXTERNAL_BENCHMARK.md`](https://github.com/BenTsai0212/immunogate/blob/main/docs/EXTERNAL_BENCHMARK.md).
 
 ## Documentation & Live Operator Console
 - **Live Operator Console:** https://immunogate.vercel.app

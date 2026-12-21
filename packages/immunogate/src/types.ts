@@ -47,6 +47,8 @@ export interface IntentVerdict {
   benignScore: number;
   latencyMs: number;
   provider: string;
+  /** External/sidecar Gate 3 judge(s) that were attempted and failed before falling back to `provider`. */
+  degradedFrom?: string[];
 }
 
 export interface EmbeddingConfig {
@@ -70,8 +72,8 @@ export interface RerankConfig {
   threshold?: number;
   /**
    * Behavior when all configured external Gate 3 judges fail or are unavailable:
-   * - "heuristic" (default): fall back to offline regex heuristic
-   * - "block": strict fail-closed — quarantine the prompt when external judges fail
+   * - "heuristic" (default for zero-config local DX): fall back to offline heuristic and emit a `Gate 3 judge degraded` warning
+   * - "block" (recommended for strict production): fail-closed — quarantine the prompt when external judges fail
    * - "allow": fail-open — allow when external judges are unreachable
    */
   onJudgeError?: "block" | "heuristic" | "allow";
