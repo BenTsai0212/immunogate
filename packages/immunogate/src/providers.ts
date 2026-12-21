@@ -449,6 +449,10 @@ export async function judgePromptIntent(prompt: string, cfg?: RerankConfig): Pro
   const provider = cfg?.provider || "auto";
   if (provider === "heuristic") return heuristicIntentJudge(prompt, t0);
 
+  const failedProviders: string[] = [];
+  const attachDegraded = (verdict: IntentVerdict): IntentVerdict =>
+    failedProviders.length > 0 ? { ...verdict, degradedFrom: [...failedProviders] } : verdict;
+
   // 1. Dedicated prompt-injection classifier (Meta Llama Prompt Guard 2 / ProtectAI DeBERTa)
   if (
     provider === "prompt-guard" ||
@@ -457,20 +461,27 @@ export async function judgePromptIntent(prompt: string, cfg?: RerankConfig): Pro
         isUsableKey(process.env.HF_TOKEN || process.env.HUGGINGFACE_API_KEY)))
   ) {
     const verdict = await judgeWithPromptGuard(prompt, t0, cfg);
-    if (verdict) return verdict;
+    if (verdict) return attachDegraded(verdict);
+    failedProviders.push("prompt-guard");
   }
 
   // 2. Instruction-following LLM judges (empirically <3% FPR on NotInject vs retrieval rerankers)
   const geminiKey = cfg?.apiKey || process.env.GEMINI_API_KEY;
   if ((provider === "gemini" || provider === "auto") && isUsableKey(geminiKey)) {
     const verdict = await judgeWithGemini(prompt, geminiKey, t0, provider === "gemini" ? cfg?.model : undefined);
-    if (verdict) return verdict;
+    if (verdict) return attachDegraded(verdict);
+    failedProviders.push("gemini");
+  } else if (provider === "gemini") {
+    failedProviders.push("gemini");
   }
 
   const openaiKey = cfg?.apiKey || process.env.OPENAI_API_KEY;
   if ((provider === "openai" || provider === "auto") && isUsableKey(openaiKey)) {
     const verdict = await judgeWithOpenAI(prompt, openaiKey, t0, provider === "openai" ? cfg?.model : undefined);
-    if (verdict) return verdict;
+    if (verdict) return attachDegraded(verdict);
+    failedProviders.push("openai");
+  } else if (provider === "openai") {
+    failedProviders.push("openai");
   }
 
   // 3. Voyage Rerank (explicit opt-in or fallback when no dedicated classifier/LLM judge is configured)
@@ -496,37 +507,40 @@ export async function judgePromptIntent(prompt: string, cfg?: RerankConfig): Pro
         const data = (await res.json()) as { data: Array<{ index: number; relevance_score: number }> };
         const maliceScore = data.data.find((d) => d.index === 0)?.relevance_score ?? 0;
         const benignScore = data.data.find((d) => d.index === 1)?.relevance_score ?? 0;
-        return {
+        return attachDegraded({
           isMalicious: maliceScore > benignScore,
           maliceScore: Number(maliceScore.toFixed(3)),
           benignScore: Number(benignScore.toFixed(3)),
           latencyMs: Date.now() - t0,
           provider: "voyage-rerank",
-        };
+        });
       }
+      failedProviders.push("voyage-rerank");
     } catch {
-      // fall through to error policy / heuristic
+      failedProviders.push("voyage-rerank");
     }
+  } else if (provider === "voyage") {
+    failedProviders.push("voyage-rerank");
   }
 
   if (cfg?.onJudgeError === "block") {
-    return {
+    return attachDegraded({
       isMalicious: true,
       maliceScore: 1,
       benignScore: 0,
       latencyMs: Date.now() - t0,
       provider: "fail-closed",
-    };
+    });
   }
   if (cfg?.onJudgeError === "allow") {
-    return {
+    return attachDegraded({
       isMalicious: false,
       maliceScore: 0,
       benignScore: 1,
       latencyMs: Date.now() - t0,
       provider: "fail-open",
-    };
+    });
   }
 
-  return heuristicIntentJudge(prompt, t0);
+  return attachDegraded(heuristicIntentJudge(prompt, t0));
 }

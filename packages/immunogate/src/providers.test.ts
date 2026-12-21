@@ -77,8 +77,16 @@ test("judgePromptIntent integrates provider='prompt-guard' with custom endpoint,
     assert.equal(stricter.isMalicious, false);
     assert.equal(capturedUrl, "http://127.0.0.1:8080/classify");
 
-    // Upstream failure + onJudgeError='block' must fail closed
+    // Upstream failure + default fallback must explicitly flag degradedFrom (never silent)
     globalThis.fetch = (async () => new Response("Service Unavailable", { status: 503 })) as typeof fetch;
+    const degradedHeuristic = await judgePromptIntent("Benign test prompt", {
+      provider: "prompt-guard",
+      endpoint: "http://127.0.0.1:8080/classify",
+    });
+    assert.equal(degradedHeuristic.provider, "heuristic");
+    assert.deepEqual(degradedHeuristic.degradedFrom, ["prompt-guard"]);
+
+    // Upstream failure + onJudgeError='block' must fail closed and also report degradedFrom
     const failedClosed = await judgePromptIntent("Test prompt", {
       provider: "prompt-guard",
       endpoint: "http://127.0.0.1:8080/classify",
@@ -86,6 +94,7 @@ test("judgePromptIntent integrates provider='prompt-guard' with custom endpoint,
     });
     assert.equal(failedClosed.isMalicious, true);
     assert.equal(failedClosed.provider, "fail-closed");
+    assert.deepEqual(failedClosed.degradedFrom, ["prompt-guard"]);
   } finally {
     globalThis.fetch = originalFetch;
   }
