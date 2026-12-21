@@ -1,21 +1,23 @@
 @import "tailwindcss";
 
 :root {
-  /* MongoDB Evergreen Dark Palette */
-  --background: #001e2b;
-  --sidebar: #021823;
-  --card: #082331;
-  --content: #031924;
-  --border: #163547;
-  --card-border: #17384b;
-  --foreground: #f4f8fa;
-  --muted-foreground: #8fa6b5;
+  /* MongoDB Evergreen Dark Operator Palette */
+  --background: #001824;
+  --sidebar: #02141e;
+  --card: #06202d;
+  --content: #031722;
+  --elevated: #0a2a3a;
+  --border: #133142;
+  --card-border: #16374a;
+  --foreground: #f2f7fa;
+  --muted-foreground: #87a0b0;
   --primary: #00ed64;
-  --primary-foreground: #001e2b;
+  --primary-foreground: #001824;
   --secondary: rgba(0, 237, 100, 0.1);
   --success: #00ed64;
-  --warning: #f59e0b;
+  --warning: #fbbf24;
   --error: #fb7185;
+  --info: #38bdf8;
 }
 
 body {
@@ -25,13 +27,14 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #16374a transparent;
+}
+
 .radar-grid {
-  background-color: #021620;
-  background-image:
-    radial-gradient(circle at 86% 50%, rgba(0, 237, 100, 0.08), transparent 46%),
-    linear-gradient(to right, rgba(22, 53, 71, 0.32) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(22, 53, 71, 0.32) 1px, transparent 1px);
-  background-size: 100% 100%, 28px 28px, 28px 28px;
+  background-color: #02151f;
+  background-image: radial-gradient(circle at 86% 50%, rgba(0, 237, 100, 0.08), transparent 48%);
 }
 
 @keyframes pulseGlow {

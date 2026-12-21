@@ -38,19 +38,39 @@ function decisionBadgeClass(dec: string): string {
   return "bg-rose-500/15 text-rose-300 border-rose-500/40";
 }
 
-export default function PromptHistoryView({ lang }: { lang: "en" | "zh" }) {
+export default function PromptHistoryView({
+  lang,
+  embedded = false,
+  initialQuery = "",
+  initialSubView = "events",
+  onLocateInGraph,
+}: {
+  lang: "en" | "zh";
+  embedded?: boolean;
+  initialQuery?: string;
+  initialSubView?: SubView;
+  onLocateInGraph?: (nodeId: string) => void;
+}) {
   const isZh = lang === "zh";
-  const [subView, setSubView] = useState<SubView>("events");
+  const [subView, setSubView] = useState<SubView>(initialSubView);
   const [liveMode, setLiveMode] = useState<boolean>(true);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errMsg, setErrMsg] = useState<string | null>(null);
 
   // Events filter state
-  const [q, setQ] = useState("");
+  const [q, setQ] = useState(initialQuery);
   const [decision, setDecision] = useState("ALL");
   const [role, setRole] = useState("ALL");
   const [gate, setGate] = useState("");
   const [sessionId, setSessionId] = useState("");
+
+  useEffect(() => {
+    setSubView(initialSubView);
+  }, [initialSubView]);
+
+  useEffect(() => {
+    if (initialQuery) setQ(initialQuery);
+  }, [initialQuery]);
   const [loadingEvents, setLoadingEvents] = useState(false);
   const [events, setEvents] = useState<EvaluationResult[]>([]);
   const [totalEvents, setTotalEvents] = useState(0);
@@ -257,37 +277,31 @@ export default function PromptHistoryView({ lang }: { lang: "en" | "zh" }) {
 
   return (
     <div className="space-y-4">
-      {/* Header Banner */}
-      <div className="rounded-2xl bg-[var(--card)] border border-[var(--border)] p-4 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <div className="flex items-center gap-2">
-            <h2 className="text-base font-bold text-white m-0">
-              {isZh
-                ? "Privacy-First Prompt 歷史追蹤與防護知識庫"
-                : "Privacy-First Prompt History & Defense Knowledge Base"}
-            </h2>
-            <span
-              className={`px-2 py-0.5 rounded-full font-mono text-[10px] border ${
-                liveMode
-                  ? "bg-[#00ED64]/12 text-[#00ED64] border-[#00ED64]/35"
-                  : "bg-amber-500/12 text-amber-300 border-amber-500/35"
-              }`}
-            >
-              {liveMode
-                ? "LIVE MONGODB ATLAS"
-                : isZh
-                  ? "地端預覽模式（未設定 MONGODB_URI）"
-                  : "LOCAL PREVIEW MODE (NO MONGODB_URI)"}
-            </span>
+      {/* Header Banner (compact when embedded in Threat Intel) */}
+      {!embedded && (
+        <div className="rounded-2xl bg-[var(--card)] border border-[var(--border)] p-4 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div className="flex items-center gap-2">
+              <h2 className="text-base font-bold text-white m-0">
+                {isZh ? "Prompt 歷史追蹤與防護知識庫" : "Prompt History & Defense KB"}
+              </h2>
+              <span
+                className={`px-2 py-0.5 rounded-full font-mono text-[10px] border ${
+                  liveMode
+                    ? "bg-[#00ED64]/12 text-[#00ED64] border-[#00ED64]/35"
+                    : "bg-amber-500/12 text-amber-300 border-amber-500/35"
+                }`}
+              >
+                {liveMode ? "LIVE ATLAS" : "PREVIEW"}
+              </span>
+            </div>
           </div>
-          <p className="text-xs text-slate-400 mt-1 mb-0">
-            {isZh
-              ? "自動遮罩 Email / 電話 / Token；ALLOWED 採 7 天 Native TTL 自動過期，BLOCKED / QUARANTINED 永久沉澱為防護知識庫。"
-              : "Auto-redacts Email, phone & tokens; ALLOWED expires via 7-day Native TTL while BLOCKED/QUARANTINED persist in the Defense Knowledge Base."}
-          </p>
         </div>
-
-        {/* Sub-view switcher */}
+      )}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="font-mono text-[11px] text-slate-400">
+          {liveMode ? "LIVE ATLAS" : "PREVIEW"} · {totalEvents} {isZh ? "筆事件" : "events"}
+        </span>
         <div className="inline-flex rounded-xl bg-[#031924] border border-[var(--border)] p-1 text-xs">
           {(
             [
@@ -610,22 +624,41 @@ export default function PromptHistoryView({ lang }: { lang: "en" | "zh" }) {
                                     </span>
                                   )}
                                 </div>
-                                {!isAllowed && (
-                                  <button
-                                    type="button"
-                                    disabled={busyEventId === ev.eventId}
-                                    onClick={() => void handleMarkFalsePositive(ev)}
-                                    className="px-3 py-1.5 rounded-lg bg-amber-500/20 border border-amber-400/50 text-amber-200 hover:bg-amber-500/30 text-xs font-semibold cursor-pointer disabled:opacity-50"
-                                  >
-                                    {busyEventId === ev.eventId
-                                      ? isZh
-                                        ? "處理中..."
-                                        : "Recording..."
-                                      : isZh
-                                        ? "標記誤殺 ＋ 沉澱合法例外守則"
-                                        : "Mark False Positive + Create Exception"}
-                                  </button>
-                                )}
+                                <div className="flex items-center gap-2">
+                                  {onLocateInGraph && (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        onLocateInGraph(
+                                          ev.matchedAntibodyId
+                                            ? `antibody:${ev.matchedAntibodyId}`
+                                            : ev.eventId
+                                              ? `event:${ev.eventId}`
+                                              : `family:${ev.matchedAntibodyFamily || ev.quarantineFamily || ""}`
+                                        )
+                                      }
+                                      className="px-2.5 py-1.5 rounded-lg bg-[#06202d] border border-[var(--border)] text-sky-300 hover:border-sky-400/60 font-mono text-[11px] cursor-pointer"
+                                    >
+                                      {isZh ? "圖譜定位 ↗" : "Graph ↗"}
+                                    </button>
+                                  )}
+                                  {!isAllowed && (
+                                    <button
+                                      type="button"
+                                      disabled={busyEventId === ev.eventId}
+                                      onClick={() => void handleMarkFalsePositive(ev)}
+                                      className="px-3 py-1.5 rounded-lg bg-amber-500/20 border border-amber-400/50 text-amber-200 hover:bg-amber-500/30 text-xs font-semibold cursor-pointer disabled:opacity-50"
+                                    >
+                                      {busyEventId === ev.eventId
+                                        ? isZh
+                                          ? "處理中..."
+                                          : "Recording..."
+                                        : isZh
+                                          ? "標記誤殺 ＋ 例外守則"
+                                          : "Mark False Positive"}
+                                    </button>
+                                  )}
+                                </div>
                               </div>
 
                               <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
