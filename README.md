@@ -14,8 +14,10 @@
 
 <p align="center">
   <a href="https://immunogate.vercel.app">
-    <img src="./docs/assets/console-live-shield.png" alt="ImmunoGate 01 Live Shield — 3-Gate RAG Security & Real-Time Interception Console" width="100%" />
+    <img src="./docs/assets/demo-loop.gif" alt="ImmunoGate 25-Second Live Demo — Gate 1 RBAC Leak vs MongoDB $vectorSearch Defense, Gate 3 TTL Airlock & Native $graphLookup Lineage" width="100%" />
   </a>
+  <br />
+  <sub><em>25-second walkthrough: Gate 1 RBAC OFF (£42M M&amp;A leak) → Gate 1 RBAC ON (blocked inside MongoDB <code>$vectorSearch</code>) → Gate 3 TTL Airlock → native <code>$graphLookup</code> conflict auto-invalidation. Click to try live at <a href="https://immunogate.vercel.app">immunogate.vercel.app</a>.</em></sub>
 </p>
 
 ---

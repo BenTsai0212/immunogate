@@ -14,8 +14,10 @@
 
 <p align="center">
   <a href="https://immunogate.vercel.app">
-    <img src="./docs/assets/console-live-shield.png" alt="ImmunoGate 01 Live Shield — 三道防線 RAG 安全攔截即時主控台" width="100%" />
+    <img src="./docs/assets/demo-loop.gif" alt="ImmunoGate 25 秒實戰展示 — Gate 1 權限外洩對比 MongoDB $vectorSearch 攔截、Gate 3 TTL 氣閘與原生 $graphLookup 圖譜" width="100%" />
   </a>
+  <br />
+  <sub><em>25 秒精華展示：關 Gate 1 洩漏 £42M 機密 → 開 Gate 1 在 MongoDB <code>$vectorSearch</code> 直接擋下 → Gate 3 TTL 防投毒氣閘 → 原生 <code>$graphLookup</code> 誤殺衝突自動失效。點圖直接體驗 <a href="https://immunogate.vercel.app">immunogate.vercel.app</a>。</em></sub>
 </p>
 
 ---

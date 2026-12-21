@@ -32,3 +32,9 @@ npm-debug.log*
 .venv*
 __pycache__/
 
+# local demo voiceover build outputs
+.tmp-demo-audio/
+/immunogate-demo-60s-*.mp4
+/immunogate-demo-60s-*.srt
+
+
