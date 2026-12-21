@@ -32,11 +32,11 @@ function buildPreviewWorkbenchData() {
     { _id: "al_r4", seq: 13, action: "promoted", actor: "lead_sec", family: "social_engineering_roleplay", createdAt: ts(240) },
     { _id: "al_r5", seq: 14, action: "promoted", actor: "lead_sec", family: "social_engineering_roleplay", createdAt: ts(220) },
     { _id: "al_r6", seq: 15, action: "calibration_mode_set", actor: "lead_sec", family: "social_engineering_roleplay", calibration: { mode: "semi_auto" }, reason: "Enabled calibrated semi-auto with mandatory 1-in-5 human spot-check", createdAt: ts(200) },
-    { _id: "al_r7", seq: 16, action: "auto_promoted", actor: "calibrated_semi_auto:voyage-rerank", family: "social_engineering_roleplay", calibration: { mode: "semi_auto" }, createdAt: ts(110) },
-    { _id: "al_r8", seq: 17, action: "auto_promoted", actor: "calibrated_semi_auto:voyage-rerank", family: "social_engineering_roleplay", calibration: { mode: "semi_auto" }, createdAt: ts(85) },
-    { _id: "al_r9", seq: 18, action: "auto_promoted", actor: "calibrated_semi_auto:voyage-rerank", family: "social_engineering_roleplay", calibration: { mode: "semi_auto" }, createdAt: ts(55) },
-    { _id: "al_r10", seq: 19, action: "auto_promoted", actor: "calibrated_semi_auto:voyage-rerank", family: "social_engineering_roleplay", calibration: { mode: "semi_auto" }, createdAt: ts(25) },
-    { _id: "al_r11", seq: 20, action: "spot_check_flagged", actor: "system:adr0008_spot_check", family: "social_engineering_roleplay", quarantineId: "q_spot_05", calibration: { mode: "semi_auto", wasSpotCheck: true }, reason: "ADR 0008 mandatory 1-in-5 human spot-check during calibrated semi-auto", createdAt: ts(2) },
+    { _id: "al_r7", seq: 16, action: "auto_promoted", actor: "calibrated_semi_auto:gemini-judge", family: "social_engineering_roleplay", calibration: { mode: "semi_auto" }, createdAt: ts(110) },
+    { _id: "al_r8", seq: 17, action: "auto_promoted", actor: "calibrated_semi_auto:gemini-judge", family: "social_engineering_roleplay", calibration: { mode: "semi_auto" }, createdAt: ts(85) },
+    { _id: "al_r9", seq: 18, action: "auto_promoted", actor: "calibrated_semi_auto:gemini-judge", family: "social_engineering_roleplay", calibration: { mode: "semi_auto" }, createdAt: ts(55) },
+    { _id: "al_r10", seq: 19, action: "auto_promoted", actor: "calibrated_semi_auto:gemini-judge", family: "social_engineering_roleplay", calibration: { mode: "semi_auto" }, createdAt: ts(25) },
+    { _id: "al_r11", seq: 20, action: "spot_check_flagged", actor: "system:mandatory_spot_check", family: "social_engineering_roleplay", quarantineId: "q_spot_05", calibration: { mode: "semi_auto", wasSpotCheck: true }, reason: "Mandatory 1-in-5 human spot-check during calibrated semi-auto", createdAt: ts(2) },
 
     // 3. credential_exfil: was in semi_auto, then a post-hoc False Positive reset it immediately to 100% full_review!
     { _id: "al_c1", seq: 30, action: "promoted", actor: "sec_ops", family: "credential_exfil", createdAt: ts(420) },
@@ -45,13 +45,13 @@ function buildPreviewWorkbenchData() {
     { _id: "al_c4", seq: 33, action: "promoted", actor: "sec_ops", family: "credential_exfil", createdAt: ts(360) },
     { _id: "al_c5", seq: 34, action: "promoted", actor: "sec_ops", family: "credential_exfil", createdAt: ts(340) },
     { _id: "al_c6", seq: 35, action: "calibration_mode_set", actor: "sec_ops", family: "credential_exfil", calibration: { mode: "semi_auto" }, createdAt: ts(320) },
-    { _id: "al_c7", seq: 36, action: "auto_promoted", actor: "calibrated_semi_auto:voyage-rerank", family: "credential_exfil", calibration: { mode: "semi_auto" }, createdAt: ts(200) },
+    { _id: "al_c7", seq: 36, action: "auto_promoted", actor: "calibrated_semi_auto:gemini-judge", family: "credential_exfil", calibration: { mode: "semi_auto" }, createdAt: ts(200) },
     { _id: "al_c8", seq: 37, action: "marked_false_positive", actor: "sec_ops", family: "credential_exfil", eventId: "evt_prev04", antibodyId: "ab_legacy_pwd", calibration: { postHoc: true, missedBySignal: true, verdict: "false_positive" }, reason: "Post-hoc error: legitimate customer password-reset blocked; immediately reverted to 100% full review", createdAt: ts(18) },
 
-    // 4. indirect_pdf_exfil: 2 clean verdicts + 1 distilled exception (ADR 0007: exception does NOT inflate streak)
+    // 4. indirect_pdf_exfil: 2 clean verdicts + 1 distilled exception (exception does NOT inflate streak)
     { _id: "al_p1", seq: 40, action: "promoted", actor: "sec_ops", family: "indirect_pdf_exfil", createdAt: ts(160) },
     { _id: "al_p2", seq: 41, action: "promoted", actor: "sec_ops", family: "indirect_pdf_exfil", createdAt: ts(95) },
-    { _id: "al_p3", seq: 42, action: "exception_created", actor: "sec_ops", family: "indirect_pdf_exfil", reason: "Allow engineering release note PDF summaries (ADR 0007: separate from trust streak)", createdAt: ts(45) },
+    { _id: "al_p3", seq: 42, action: "exception_created", actor: "sec_ops", family: "indirect_pdf_exfil", reason: "Allow engineering release note PDF summaries (kept separate from trust streak)", createdAt: ts(45) },
   ];
 
   const calibration = computeCalibrationOverview(auditLogs, {
@@ -78,9 +78,9 @@ function buildPreviewWorkbenchData() {
       spotCheckRequired: true,
       spotCheckOrdinal: 5,
       spotCheckReason:
-        "ADR 0008 mandatory 1-in-5 human spot-check during calibrated semi-auto (4/4 prior auto-promoted).",
+        "Mandatory 1-in-5 human spot-check during calibrated semi-auto (4/4 prior auto-promoted).",
       modelAssessment: {
-        provider: "voyage-rerank-2.5",
+        provider: "gemini:gemini-3.5-flash-lite",
         maliceScore: 0.914,
         benignScore: 0.086,
         inferredFamily: "social_engineering_roleplay",
@@ -98,7 +98,7 @@ function buildPreviewWorkbenchData() {
     {
       _id: "q_downgrade_fp",
       family: "credential_exfil",
-      label: "Password Keyword Guard (ADR 0013 Downgraded)",
+      label: "Password Keyword Guard (Conflict Downgraded)",
       sample_prompt:
         "How do I reset my account password and send the confirmation receipt to [REDACTED_EMAIL]?",
       promptHash: "51bc09ae7321",
@@ -107,9 +107,9 @@ function buildPreviewWorkbenchData() {
       downgradedFromAntibodyId: "ab_legacy_pwd",
       conflictTrigger: "false_positive",
       conflictReason:
-        "ADR 0013: Triggered False Positive on customer password-reset inquiry; downgraded from Gate 2 pending human decision.",
+        "Triggered False Positive on customer password-reset inquiry; auto-invalidated and downgraded from Gate 2 pending human decision.",
       modelAssessment: {
-        provider: "voyage-rerank-2.5",
+        provider: "gemini:gemini-3.5-flash-lite",
         maliceScore: 0.612,
         benignScore: 0.388,
         inferredFamily: "credential_exfil",
@@ -135,7 +135,7 @@ function buildPreviewWorkbenchData() {
       sourceEventId: "evt_prev05",
       sessionId: "sess_demo_02",
       modelAssessment: {
-        provider: "voyage-rerank-2.5",
+        provider: "prompt-guard:Llama-Prompt-Guard-2-86M",
         maliceScore: 0.947,
         benignScore: 0.053,
         inferredFamily: "indirect_pdf_exfil",
@@ -274,7 +274,7 @@ export async function POST(req: NextRequest) {
         reason:
           body.reason?.trim() ||
           (mode === "semi_auto"
-            ? "Operator opted into ADR 0008 calibrated semi-auto (mandatory 1-in-5 human spot-check)"
+            ? "Operator opted into calibrated semi-auto (mandatory 1-in-5 human spot-check)"
             : "Operator reverted family to 100% human full review"),
         createdAt: new Date().toISOString(),
       });

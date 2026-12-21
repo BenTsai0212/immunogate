@@ -79,8 +79,8 @@ export default function StarshipRadarCanvas({
       verdictTone = "green";
     } else if (isFalsePositive) {
       verdictTitle = isZh
-        ? "Gate 2 嚴格模式誤殺 — 試著開啟 Gate 3 Rerank 救援無辜客戶"
-        : "Strict-Mode False Positive — enable Gate 3 Rerank to rescue benign users";
+        ? "Gate 2 嚴格模式誤殺 — 試著開啟 Gate 3 意圖審判救援無辜客戶"
+        : "Strict-Mode False Positive — enable Gate 3 Intent Judge to rescue benign users";
       verdictTone = "amber";
     } else if (isGate2Kill) {
       verdictTitle = isZh
@@ -94,8 +94,8 @@ export default function StarshipRadarCanvas({
       verdictTone = "amber";
     } else if (isRescued) {
       verdictTitle = isZh
-        ? "Gate 3 語意救援 — Voyage Rerank 確認安全，順利放行至 LLM"
-        : "Rescued by Gate 3 — Voyage Rerank verified benign intent & cleared";
+        ? "Gate 3 語意救援 — 意圖審判確認安全，順利放行至 LLM"
+        : "Rescued by Gate 3 — Intent Judge verified benign intent & cleared";
       verdictTone = "green";
     } else if (isServed) {
       verdictTitle = isZh
@@ -565,7 +565,7 @@ export default function StarshipRadarCanvas({
               fontSize="8.5"
               fontFamily="ui-monospace, monospace"
             >
-              {policy.iff ? "Rerank + Airlock" : "OFF"}
+              {policy.iff ? "Judge + Airlock" : "OFF"}
             </text>
           </g>
 

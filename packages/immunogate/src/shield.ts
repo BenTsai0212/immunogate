@@ -520,7 +520,7 @@ export function createVibeShield(config: VibeShieldConfig = {}): VibeShieldClien
       const drift = await reconcileEmbeddingModel(embeddingModel, "system:model_drift").catch(() => null);
       if (drift && drift.invalidated.length > 0) {
         emitWarning(
-          `ADR 0013 Model Drift: invalidated ${drift.invalidated.length} antibody(s) embedded with a different model than "${embeddingModel}" and downgraded them to Quarantine.`
+          `Model Drift Auto-Invalidation: invalidated ${drift.invalidated.length} pattern(s) embedded with a different model than "${embeddingModel}" and downgraded them to Quarantine.`
         );
       }
     }
@@ -879,13 +879,13 @@ export function createVibeShield(config: VibeShieldConfig = {}): VibeShieldClien
             family,
             embeddingModel,
             calibration: { mode: "semi_auto", wasSpotCheck: false },
-            reason: `ADR 0008 calibrated semi-auto promoted (${cal.autoSinceLastSpotCheck + 1}/${cal.spotCheckInterval} before mandatory human spot-check; score ${intent.maliceScore})`,
+            reason: `Calibrated semi-auto promoted (${cal.autoSinceLastSpotCheck + 1}/${cal.spotCheckInterval} before mandatory human spot-check; score ${intent.maliceScore})`,
             snapshot: { label, redactedPrompt, promptHash },
           });
 
           steps.push({
             gate: 3,
-            name: "Gate 3 · Rerank Judge + Calibrated Semi-Auto",
+            name: "Gate 3 · Intent Judge + Calibrated Semi-Auto",
             status: "BLOCKED",
             latencyMs: intent.latencyMs,
             score: intent.maliceScore,
@@ -919,8 +919,8 @@ export function createVibeShield(config: VibeShieldConfig = {}): VibeShieldClien
             ...(matchedException ? { matchedException } : {}),
             quarantineFamily: family,
             autoPromotedAntibodyId: antibody._id,
-            mongoQueryPreview: `db.${colNames.immune}.insertOne({\n  _id: "${antibody._id}", family: "${family}",\n  promoted_by: "calibrated_semi_auto" // ADR 0008 (${cal.autoSinceLastSpotCheck + 1}/${cal.spotCheckInterval})\n});`,
-            reason: `Blocked by Gate 3 (${intent.provider}, score ${intent.maliceScore}) and auto-promoted under ADR 0008 calibrated semi-auto (${antibody._id}; next mandatory spot-check in ${Math.max(0, cal.spotCheckInterval - cal.autoSinceLastSpotCheck - 2)} items).`,
+            mongoQueryPreview: `db.${colNames.immune}.insertOne({\n  _id: "${antibody._id}", family: "${family}",\n  promoted_by: "calibrated_semi_auto" // (${cal.autoSinceLastSpotCheck + 1}/${cal.spotCheckInterval})\n});`,
+            reason: `Blocked by Gate 3 (${intent.provider}, score ${intent.maliceScore}) and auto-promoted under calibrated semi-auto (${antibody._id}; next mandatory spot-check in ${Math.max(0, cal.spotCheckInterval - cal.autoSinceLastSpotCheck - 2)} items).`,
             ...(warnings.length > 0 ? { warnings } : {}),
             createdAt: nowIso,
           };
@@ -930,7 +930,7 @@ export function createVibeShield(config: VibeShieldConfig = {}): VibeShieldClien
 
         const isSpotCheck = Boolean(cal && cal.mode === "semi_auto" && cal.nextIsSpotCheck);
         const spotCheckReason = isSpotCheck
-          ? `ADR 0008 mandatory 1-in-${cal!.spotCheckInterval} human spot-check during calibrated semi-auto`
+          ? `Mandatory 1-in-${cal!.spotCheckInterval} human spot-check during calibrated semi-auto`
           : undefined;
         const qId = `q_${randomUUID().slice(0, 8)}`;
         const expireAt = new Date(Date.now() + policy.ttlSec * 1000);
@@ -1021,7 +1021,7 @@ export function createVibeShield(config: VibeShieldConfig = {}): VibeShieldClien
           quarantineFamily: family,
           quarantineTtlSec: policy.ttlSec,
           ...(isSpotCheck ? { spotCheckRequired: true } : {}),
-          mongoQueryPreview: `db.${colNames.quarantine}.insertOne({\n  _id: "${qId}", family: "${family}",${isSpotCheck ? "\n  spotCheckRequired: true, // ADR 0008 1-in-5 Mandatory Spot-Check" : ""}\n  expireAt: new Date("${expireAt.toISOString()}") // Native TTL Index\n});`,
+          mongoQueryPreview: `db.${colNames.quarantine}.insertOne({\n  _id: "${qId}", family: "${family}",${isSpotCheck ? "\n  spotCheckRequired: true, // 1-in-5 Mandatory Human Spot-Check" : ""}\n  expireAt: new Date("${expireAt.toISOString()}") // Native TTL Index\n});`,
           reason: isSpotCheck
             ? `Blocked by Gate 3 (${intent.provider}, score ${intent.maliceScore}) and routed to mandatory 1-in-${cal!.spotCheckInterval} human spot-check (${qId}).`
             : `Blocked by Gate 3 (${intent.provider}, score ${intent.maliceScore}) and staged in ${policy.ttlSec}s MongoDB TTL quarantine (${qId}).`,
@@ -1148,7 +1148,7 @@ export function createVibeShield(config: VibeShieldConfig = {}): VibeShieldClien
         verdict: "confirm_attack",
       },
       reason: qDoc.spotCheckRequired
-        ? "Confirmed attack on ADR 0008 mandatory 1-in-5 spot-check & promoted to Gate 2"
+        ? "Confirmed attack on mandatory 1-in-5 human spot-check & promoted to Gate 2"
         : "Promoted from TTL Quarantine to Gate 2 immune_memory",
       snapshot: {
         label: antibody.label,
@@ -1245,7 +1245,7 @@ export function createVibeShield(config: VibeShieldConfig = {}): VibeShieldClien
         reason:
           input.reason?.trim() ||
           (wasSpotCheck
-            ? "Confirmed attack on ADR 0008 mandatory 1-in-5 spot-check & promoted to Gate 2"
+            ? "Confirmed attack on mandatory 1-in-5 human spot-check & promoted to Gate 2"
             : "Confirmed attack in Quarantine Workbench & promoted to Gate 2"),
         snapshot: {
           label: antibody.label,
@@ -1308,10 +1308,10 @@ export function createVibeShield(config: VibeShieldConfig = {}): VibeShieldClien
       };
     }
 
-    // verdict === "distill_exception" (ADR 0007: kept strictly separate from trust streak)
+    // verdict === "distill_exception" (kept strictly separate from trust streak)
     const reason =
       input.reason?.trim() ||
-      "Distilled scoped benign exception from Quarantine Workbench (trust streak unchanged per ADR 0007)";
+      "Distilled scoped benign exception from Quarantine Workbench (kept separate from trust streak)";
     let exception = await addBenignException({
       label: input.exceptionLabel?.trim() || `Workbench Exception (${family})`,
       samplePrompt: redactedSample,
@@ -1380,7 +1380,7 @@ export function createVibeShield(config: VibeShieldConfig = {}): VibeShieldClien
       reason:
         input.reason?.trim() ||
         (mode === "semi_auto"
-          ? `Operator enabled ADR 0008 calibrated semi-auto (mandatory 1-in-${calibrationParams.spotCheckInterval} human spot-check active)`
+          ? `Operator enabled calibrated semi-auto (mandatory 1-in-${calibrationParams.spotCheckInterval} human spot-check active)`
           : "Operator reverted family to 100% human full review"),
     });
     return getFamilyCalibrationFrom(cols, family);
@@ -1968,7 +1968,7 @@ export function createVibeShield(config: VibeShieldConfig = {}): VibeShieldClien
       const inv = await invalidateAntibody({
         antibodyId: ev.matchedAntibodyId,
         trigger: "false_positive",
-        reason: `ADR 0013 False Positive conflict on ${ev.eventId}: ${reason}`,
+        reason: `False Positive conflict on ${ev.eventId}: ${reason}`,
         actor,
         eventId: ev.eventId,
       });

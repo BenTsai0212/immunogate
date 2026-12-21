@@ -411,7 +411,7 @@ export default function AirlockWorkbenchView({
             type="button"
             onClick={() => setInfoOpen((v) => !v)}
             className="w-5 h-5 rounded-full border border-[var(--border)] text-[10px] font-mono text-slate-400 hover:text-white cursor-pointer"
-            title={isZh ? "查看 ADR 0008 / 0007 規則" : "ADR 0008 / 0007 Rules"}
+            title={isZh ? "查看信任校準與防投毒規則" : "Trust Calibration & Spot-Check Rules"}
           >
             ?
           </button>
@@ -469,7 +469,7 @@ export default function AirlockWorkbenchView({
               <strong className="text-rose-400">0</strong> {isZh ? "任一誤殺／補記立刻退回 100% 全審" : "any error -> instant 100% review"}
             </span>
             <span>
-              <strong className="text-sky-300">⊕</strong> {isZh ? "例外守則不計入信任值 (ADR 0007)" : "exceptions separated from trust"}
+              <strong className="text-sky-300">⊕</strong> {isZh ? "例外守則不計入信任值" : "exceptions separated from trust"}
             </span>
           </div>
           <button type="button" onClick={() => setInfoOpen(false)} className="text-slate-400 hover:text-white cursor-pointer">
@@ -674,7 +674,7 @@ export default function AirlockWorkbenchView({
                       )}
                       {selected.conflictTrigger && (
                         <span className="px-2 py-0.5 rounded-md bg-rose-500/15 border border-rose-400/45 font-mono text-[10px] font-bold text-rose-200">
-                          ADR 0013 · {selected.conflictTrigger}
+                          CONFLICT · {selected.conflictTrigger}
                         </span>
                       )}
                     </div>
@@ -716,7 +716,7 @@ export default function AirlockWorkbenchView({
                   {highlightRedactions(selected.sample_prompt)}
                 </div>
 
-                {/* ADR 0008 #16 VISUAL SPLIT: Dual Score Gauge vs 4 System Check Tiles */}
+                {/* Visual Split: Dual Score Gauge vs 4 System Check Tiles */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                   {/* AI Signal Dual Gauge */}
                   <div className="rounded-xl bg-[#051d2a] border border-[var(--border)] p-3 space-y-2.5">
@@ -725,7 +725,7 @@ export default function AirlockWorkbenchView({
                         {isZh ? "AI 模型訊號" : "AI SIGNAL"}
                       </span>
                       <span className="text-slate-400">
-                        {selected.modelAssessment?.provider || "voyage-rerank-2.5"}
+                        {selected.modelAssessment?.provider || "gate3:intent-judge"}
                       </span>
                     </div>
 

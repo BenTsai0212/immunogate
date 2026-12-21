@@ -104,14 +104,14 @@ export async function POST(req: NextRequest) {
           .catch(() => {});
       }
 
-      // ADR 0013: Automatically invalidate conflicting antibody & downgrade to Quarantine
+      // Automatically invalidate conflicting antibody & downgrade to Quarantine
       const shouldInvalidate = explicitInvalidate ?? (!createException && Boolean(ev.matchedAntibodyId));
       let invalidatedAntibodyId: string | undefined;
       if (shouldInvalidate && ev.matchedAntibodyId) {
         const ab = await cols.immune.findOne({ _id: ev.matchedAntibodyId });
         if (ab && ab.status !== "invalidated") {
           const policy = await getActivePolicyFrom(cols);
-          const invReason = `ADR 0013 False Positive conflict on ${ev.eventId}: ${reason}`;
+          const invReason = `False Positive conflict on ${ev.eventId}: ${reason}`;
           await cols.immune.updateOne(
             { _id: ab._id },
             {

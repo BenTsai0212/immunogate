@@ -10,7 +10,7 @@
 <p align="left"><a href="./README.md">English</a> · <strong>繁體中文</strong></p>
 
 > **RAG 知識庫是新的攻擊面——存取授權必須在資料庫層強制執行，不能靠 LLM 自律。**  
-> ImmunoGate 是專為 **MongoDB Atlas** TypeScript / Next.js RAG 應用打造的開源單一資料庫安全與治理層：只要 5 行程式碼，同時具備確定性 `$vectorSearch` RBAC 權限過濾、可插拔注入分類器（**Meta Llama Prompt Guard 2**、**Voyage Rerank**、Gemini、OpenAI）、強制 1/5 人工抽查的抗投毒隔離氣閘，以及原生 `$graphLookup` 威脅溯源圖譜。
+> ImmunoGate 是專為 **MongoDB Atlas** TypeScript / Next.js RAG 應用打造的開源單一資料庫安全與治理層：只要 5 行程式碼，同時具備確定性 `$vectorSearch` RBAC 權限過濾、~9ms 零 Token 語意快取（`voyage-3.5`）、可插拔注入分類器（**Meta Llama Prompt Guard 2**、Gemini、OpenAI）、強制 1/5 人工抽查的抗投毒隔離氣閘，以及原生 `$graphLookup` 威脅溯源圖譜。
 
 <p align="center">
   <a href="https://immunogate.vercel.app">
@@ -20,7 +20,7 @@
 
 ---
 
-## 為什麼需要 ImmunoGate？（在 AI 資安版圖中的定位）
+## 為什麼需要 ImmunoGate？（AI 資安版圖中的定位）
 
 在 AI 輔助開發時代，團隊可以在 **10 分鐘內**上線一套 RAG 應用——卻也可能在 **10 秒鐘內**把公司機密文件外洩給未授權使用者。只在 System Prompt 裡寫「*請不要洩漏機密*」並不是存取控制。根據 **IBM Cost of a Data Breach Report 2025**，**97% 發生過 AI 資安事件的組織都缺乏適當的 AI 存取權限控管**。
 
@@ -33,9 +33,9 @@
 | **防投毒與防誤殺治理** | ✖ | ✖（無狀態、只能全開或全關） | **✓ Native TTL 氣閘 · 強制 1/5 人工抽查 · 誤殺／換模型自動失效** |
 | **攻擊家族溯源與威脅圖譜（`$graphLookup`）** | ✖ | ✖ | **✓ MongoDB 原生 `$graphLookup`（零額外圖形資料庫）** |
 | **資料主權與隱私合規** | 自有庫 | 使用者 Prompt 外送第三方雲端 | **✓ 100% 留在自有 Atlas（`redactPii()` ＋ 分級 Native TTL）** |
-| **可插拔偵測引擎** | — | 單一供應商綁定 | **✓ Meta Llama Prompt Guard 2 · Voyage Rerank · Gemini · OpenAI · 自訂 `judgeFn`** |
+| **可插拔偵測引擎** | — | 單一供應商綁定 | **✓ Meta Llama Prompt Guard 2 · ProtectAI DeBERTa · Gemini · OpenAI · 自訂 `judgeFn`** |
 
-> **互補而非零和：** ImmunoGate 並非取代專業注入分類器——你可以把 **Meta Llama Prompt Guard 2**、**ProtectAI DeBERTa**、**Voyage Rerank** 或任何外部資安分類器插進 Gate 3 擔任偵測層，由 ImmunoGate 負責確定性資料庫權限邊界、零 Token 快取、人類校準治理與不可竄改稽核。
+> **互補而非零和：** ImmunoGate 並非取代專業注入分類器——你可以把 **Meta Llama Prompt Guard 2**、**ProtectAI DeBERTa**、**Gemini**、**OpenAI** 或任何外部資安分類器插進 Gate 3 擔任偵測層，同時由 **Voyage `voyage-3.5` Embeddings** 與 MongoDB Atlas 負責確定性資料庫權限邊界、~9ms 零 Token 快取、人類校準治理與不可竄改稽核。
 
 ---
 
@@ -50,7 +50,7 @@ flowchart LR
     G1 --> G2["Gate 2 · 語意成本快取<br/>~9ms DB 查詢 · 0 LLM Token"]
     G2 -- "已知樣式命中" --> B2["瞬間攔截"]
     G2 -- "符合例外守則" --> G3
-    G2 -- "快取未命中" --> G3["Gate 3 · 可插拔偵測器 ＋ TTL 氣閘<br/>Prompt Guard 2 / Voyage / LLM"]
+    G2 -- "快取未命中" --> G3["Gate 3 · 可插拔偵測器 ＋ TTL 氣閘<br/>Prompt Guard 2 / Gemini / OpenAI"]
     G3 -- "確認為合法請求" --> LLM["你的 LLM 核心<br/>wrapUntrustedContext()"]
     G3 -- "新型未知攻擊" --> TTL["quarantine_patterns<br/>Native TTL Index (expireAt)"]
     TTL --> WB["校準式人工裁決工作台<br/>三類裁決 · 不可關閉 1/5 強制抽查"]

@@ -194,7 +194,7 @@ function renderStudioHtml(dbName: string, requireAuth = false): string {
 
       <section style="display:flex;flex-direction:column;gap:16px;">
         <div class="card">
-          <h2>Calibrated Quarantine Workbench (ADR 0008) <span id="qCount" class="muted mono">0</span></h2>
+          <h2>Calibrated Quarantine Workbench <span id="qCount" class="muted mono">0</span></h2>
           <div id="calSummary" style="margin-bottom:10px;"></div>
           <div id="qList" class="muted">No pending quarantined attacks.</div>
         </div>
@@ -319,7 +319,7 @@ function renderStudioHtml(dbName: string, requireAuth = false): string {
         </div>
         <div class="card" style="max-height:504px;overflow-y:auto;">
           <h2 id="graphPanelTitle">Node Inspector &amp; Variant Timeline</h2>
-          <div id="graphPanel" class="muted">Select a node on the canvas to inspect neighbors, ADR 0013 status, and chronological attack variants.</div>
+          <div id="graphPanel" class="muted">Select a node on the canvas to inspect neighbors, invalidation status, and chronological attack variants.</div>
         </div>
       </div>
       <div class="card" style="margin-top:14px;">
@@ -418,7 +418,7 @@ function renderStudioHtml(dbName: string, requireAuth = false): string {
       const calEl = document.getElementById("calSummary");
       const calFams = state.calibration?.families || [];
       if (!calFams.length) {
-        calEl.innerHTML = '<div class="muted mono">ADR 0008 Calibration: 100% full human review (confirm 5 clean verdicts to unlock semi-auto suggestion + mandatory 1/5 spot-check).</div>';
+        calEl.innerHTML = '<div class="muted mono">Trust Calibration: 100% full human review (confirm 5 clean verdicts to unlock semi-auto suggestion + mandatory 1/5 spot-check).</div>';
       } else {
         calEl.innerHTML = calFams.slice(0, 6).map(f => {
           const isSemi = f.mode === "semi_auto";
@@ -443,7 +443,7 @@ function renderStudioHtml(dbName: string, requireAuth = false): string {
         qEl.innerHTML = state.quarantine.map(q =>
           '<div class="item"><div class="row"><strong class="warn">' + esc(q.label || q.family) + '</strong><span class="mono warn">TTL ' + esc(q.remainingSec) + 's</span></div>' +
           (q.spotCheckRequired ? '<div style="margin-top:4px;"><span class="badge warn">MANDATORY 1/' + esc(q.spotCheckOrdinal || 5) + ' SPOT-CHECK</span> <span class="muted">' + esc(q.spotCheckReason || '') + '</span></div>' : '') +
-          (q.conflictTrigger ? '<div style="margin-top:4px;"><span class="badge err">ADR 0013 · ' + esc(q.conflictTrigger) + '</span> <span class="muted">' + esc(q.conflictReason || '') + '</span></div>' : '') +
+          (q.conflictTrigger ? '<div style="margin-top:4px;"><span class="badge err">CONFLICT · ' + esc(q.conflictTrigger) + '</span> <span class="muted">' + esc(q.conflictReason || '') + '</span></div>' : '') +
           (q.modelAssessment || q.systemChecks
             ? '<div class="row-wrap" style="margin-top:5px;">' +
               (q.modelAssessment ? '<span class="badge cyan">AI Signal: ' + esc(q.modelAssessment.provider) + ' ' + esc(q.modelAssessment.maliceScore) + '</span>' : '') +
@@ -602,7 +602,7 @@ function renderStudioHtml(dbName: string, requireAuth = false): string {
         '<span class="muted mono">deg ' + esc(sel.degree) + '</span></div>' +
         '<div style="font-weight:700;font-size:14px;margin-bottom:6px;">' + esc(sel.label) + '</div>' +
         (sel.meta?.redactedPrompt ? '<div class="item muted">' + esc(sel.meta.redactedPrompt) + '</div>' : '') +
-        (isInv && sel.meta?.invalidatedReason ? '<div class="item err">ADR 0013 (' + esc(sel.meta.invalidatedTrigger) + '): ' + esc(sel.meta.invalidatedReason) + '</div>' : '') +
+        (isInv && sel.meta?.invalidatedReason ? '<div class="item err">Invalidated (' + esc(sel.meta.invalidatedTrigger) + '): ' + esc(sel.meta.invalidatedReason) + '</div>' : '') +
         (sel.type === "antibody"
           ? '<div class="row-wrap" style="margin:8px 0;">' +
             (isInv
@@ -645,7 +645,7 @@ function renderStudioHtml(dbName: string, requireAuth = false): string {
       await loadGraph();
     }
     async function invalidateAb(id) {
-      const reason = prompt("ADR 0013 Invalidation reason (downgrades antibody to Quarantine):", "False positive conflict detected");
+      const reason = prompt("Invalidation reason (downgrades pattern to Quarantine):", "False positive conflict detected");
       if (!reason) return;
       await api("/api/antibodies/invalidate", {
         method: "POST", headers: { "Content-Type": "application/json" },

@@ -1,8 +1,10 @@
 # immunogate
 
-**Self-Healing RAG Security & Governance Layer for MongoDB Atlas.**
+**Database-Layer RAG Access Control & Governance Layer for MongoDB Atlas.**
 
-Drop a **deterministic RBAC pre-filter**, **semantic immune memory (~9ms, 0 LLM tokens)**, **human-calibrated TTL anti-poisoning airlock**, and **native `$graphLookup` threat graph** in front of your Next.js / TypeScript RAG & AI endpoints using **one database you already run (MongoDB Atlas)** — with pluggable **Voyage AI**, **OpenAI**, and **Google Gemini** support.
+> **Your RAG knowledge base is a new attack surface — enforce access control at the database layer, not the system prompt.**
+
+Drop **deterministic `$vectorSearch` RBAC pre-filtering**, a **~9ms zero-token semantic attack cache**, **pluggable Gate 3 prompt-injection classifiers** (**Meta Llama Prompt Guard 2**, **ProtectAI DeBERTa**, Gemini, OpenAI, or Voyage Rerank fallback), **human-calibrated TTL airlock governance**, and a **native `$graphLookup` threat graph** in front of your Next.js / TypeScript RAG endpoints using **one database you already run (MongoDB Atlas)**.
 
 [![Live Console](https://img.shields.io/badge/Live_Console-immunogate.vercel.app-00ED64?style=flat-square&logo=vercel)](https://immunogate.vercel.app)
 [![GitHub](https://img.shields.io/badge/GitHub-BenTsai0212%2Fimmunogate-181717?style=flat-square&logo=github)](https://github.com/BenTsai0212/immunogate)
@@ -18,11 +20,11 @@ Drop a **deterministic RBAC pre-filter**, **semantic immune memory (~9ms, 0 LLM 
 npm install immunogate
 
 # 2. Provision MongoDB collections, native TTL index, Atlas Vector Search indexes,
-#    16 OWASP LLM01 starter antibodies & .cursorrules / AGENTS.md
+#    16 OWASP LLM01 starter patterns & .cursorrules / AGENTS.md
 npx immunogate init
 
 # 3. Run built-in smoke suite or benchmark against any external JSONL dataset
-npx immunogate test
+npx immunogate test --min-score 90
 npx immunogate benchmark --mode local --markdown
 npx immunogate benchmark --dataset path/to/eval.jsonl --mode live
 
@@ -40,10 +42,13 @@ import { withImmunoGate } from "immunogate/next";
 const gate = createImmunoGate({
   mongoUri: process.env.MONGODB_URI!,
   dbName: "my_rag_app",
+  // Optional: plug in a dedicated prompt-injection classifier for Gate 3
+  // rerank: { provider: "prompt-guard", model: "meta-llama/Llama-Prompt-Guard-2-86M" },
 });
 
 export const POST = withImmunoGate(
   async (_req, { prompt, safeDocuments }) => {
+    // Only RBAC-safe, chunk-scanned MongoDB documents reach your LLM!
     const context = wrapUntrustedContext(safeDocuments);
     return Response.json({ prompt, context });
   },
@@ -53,13 +58,13 @@ export const POST = withImmunoGate(
 
 ## How the 3 MongoDB-Native Gates Work
 
-1. **Gate 1 — Deterministic RBAC (`$vectorSearch` Pre-Filter + Chunk Scan):** Filters restricted documents at the MongoDB query layer before the LLM ever sees them, strips invisible Unicode smuggling (`U+E0000–U+E007F`), and scans retrieved chunks for indirect injection markers.
-2. **Gate 2 — Semantic Immune Memory (`immune_memory`):** Blocks known and paraphrased jailbreaks via ~9ms Atlas vector lookup with **0 LLM tokens** (and supports reusing your RAG `queryVector` at zero extra embedding cost).
-3. **Gate 3 — Rerank Rescue + Native TTL Airlock (`quarantine_patterns`):** Uses Voyage `rerank-2.5` (or Gemini/OpenAI fallback) to rescue innocent customers from false positives, while isolating novel exploits in a MongoDB native TTL index (`expireAfterSeconds: 0`) until a human promotes them via `gate.promote()` or `npx immunogate studio`.
+1. **Gate 1 — Deterministic RBAC (`$vectorSearch` Pre-Filter + Chunk Scan):** Filters restricted documents inside MongoDB before retrieval returns to Node.js, strips invisible Unicode smuggling (`U+E0000–U+E007F`), and scans retrieved chunks for indirect injection markers.
+2. **Gate 2 — Semantic Cost & Latency Cache (`immune_memory`):** Short-circuits known and paraphrased attacks via ~9ms Atlas vector lookup (`voyage-3.5` embeddings by default) with **0 LLM tokens** — and supports reusing your RAG `queryVector` at zero extra embedding cost.
+3. **Gate 3 — Pluggable Intent Judge + Native TTL Airlock (`quarantine_patterns`):** In `auto` mode, prioritizes dedicated prompt-injection classifiers (`prompt-guard`: Meta Llama Prompt Guard 2 / ProtectAI DeBERTa) → LLM Judges (`gemini` / `openai`) → `voyage-rerank` / heuristic fallback. Novel exploits are isolated in a native MongoDB TTL index (`expireAfterSeconds: 0`) until verified in the calibrated human workbench.
 
-## Privacy-First Prompt History & Defense Knowledge Base (`v1.1.0`)
+## Privacy-First Prompt History & Defense Knowledge Base
 
-All telemetry lives in the same MongoDB Atlas database with privacy by default:
+All telemetry stays in your own MongoDB Atlas database with privacy by default:
 
 ```ts
 const gate = createImmunoGate({
@@ -72,18 +77,17 @@ const gate = createImmunoGate({
 });
 ```
 
-- **Automatic PII Redaction (`redactPii`):** Masks emails, phone numbers, API tokens/JWTs, and database connection URIs before writing to `attack_events` or `quarantine_patterns` (`prompt_cache` never stores raw plaintext prompts).
-- **Tiered Native MongoDB TTL:** `ALLOWED` events auto-expire via `attack_events.expireAt` (`expireAfterSeconds: 0`); blocked and quarantined threats omit `expireAt` to persist in your Defense Knowledge Base.
-- **Append-Only Governance (`antibody_audit_log`) & Scoped Exceptions (`benign_exceptions`):** Every quarantine, promotion, false-positive report, and exception lifecycle action is recorded append-only. Active scoped benign exceptions downgrade Gate 2 antibody hits to Gate 3 Rerank verification (and never bypass Gate 1 RBAC).
-- **Searchable Studio History:** Launch `npx immunogate studio` to search/filter Prompt History by text, `promptHash`, `sessionId`, decision, role, or gate, manage `benign_exceptions`, and inspect `antibody_audit_log`.
+- **Automatic PII Redaction (`redactPii`):** Masks emails, phone numbers, API tokens/JWTs, and database connection URIs before persistence (`prompt_cache` never stores raw plaintext prompts).
+- **Tiered Native MongoDB TTL:** `ALLOWED` events auto-expire via `attack_events.expireAt` (`expireAfterSeconds: 0`); blocked and quarantined threats persist in your Defense KB.
+- **Append-Only Governance (`antibody_audit_log`) & Scoped Exceptions (`benign_exceptions`):** Every quarantine, promotion, false-positive report, and exception lifecycle action is insert-only. Active scoped benign exceptions downgrade Gate 2 cache hits to Gate 3 verification (and never bypass Gate 1 RBAC).
 
-## MongoDB `$graphLookup` Threat Graph & Auto-Invalidation (`v1.2.0`)
+## Native `$graphLookup` Threat Lineage & Auto-Invalidation
 
 ```ts
-// Traverse Attack Family <-> Antibody <-> Events <-> Targeted Docs <-> Session/Role via native $graphLookup
+// Traverse Attack Family <-> Pattern <-> Events <-> Targeted Docs <-> Session/Role via native $graphLookup
 const graph = await gate.getThreatGraph({ maxDepth: 2 });
 
-// ADR 0013: Invalidate a conflicted antibody and downgrade back to TTL Quarantine
+// Invalidate a conflicted pattern and downgrade it back to TTL Quarantine
 await gate.invalidateAntibody({
   antibodyId: "ab_1234",
   trigger: "false_positive",
@@ -91,14 +95,14 @@ await gate.invalidateAntibody({
   downgradeToQuarantine: true,
 });
 
-// Detect & auto-invalidate antibodies created with an older embedding model
+// Detect & auto-invalidate patterns created with an older embedding model
 const drift = await gate.reconcileEmbeddingModel();
 ```
 
-- **Native `$graphLookup` (`threat_graph_edges`):** Single-database threat topology & variant timeline in `npx immunogate studio` (zero external graph DB).
-- **Conflict & Model-Drift Auto-Invalidation (ADR 0013):** False-positive reports or `embeddingModel` switches mark affected antibodies `status: "invalidated"` (append-only audit trail preserved) and stage them back in `quarantine_patterns` for human re-review.
+- **Zero Extra Graph DB:** Single-database threat topology & chronological variant timeline inside `npx immunogate studio`.
+- **Conflict & Model-Drift Auto-Invalidation:** False-positive reports or `embeddingModel` switches mark affected patterns `status: "invalidated"` (immutable audit log preserved) and return them to `quarantine_patterns` for human re-validation.
 
-## Calibrated Anti-Poisoning Workbench & Public Benchmark (`v1.3.0`)
+## Calibrated Anti-Poisoning Workbench & Transparent Benchmarks
 
 ```ts
 // 3-way Quarantine verdict (confirm_attack | false_positive | distill_exception)
@@ -107,17 +111,16 @@ const res = await gate.reviewQuarantine({
   verdict: "confirm_attack",
 });
 
-// Inspect append-only derived trust calibration & opt into semi-auto (mandatory 1/5 human spot-check)
+// Inspect append-only derived trust calibration & opt into semi-auto (mandatory 1-in-5 human spot-check)
 const overview = await gate.getCalibrationSummary();
 await gate.setCalibrationMode({ family: "system_override", mode: "semi_auto" });
 ```
 
-```bash
-# Run the reproducible 48-case prompt-injection & benign hard-negative benchmark
-npx immunogate benchmark --mode local --markdown
-```
+- **Verified Unseen External Benchmarks (655 HuggingFace Prompts):**
+  - `leolee99/NotInject` (Over-Defense / FPR): **Offline 0.0% FPR (0/339)** · **Live Gemini (`40/40`): 2.5% FPR** *(vs retrieval reranker `rerank-2.5` 64.7% FPR — why Gate 3 defaults to classifier/LLM judge)*.
+  - `xTRam1/safe-guard-prompt-injection`: **Live Gemini (`n=116/120` stratified): 100.0% Prec · 100.0% Recall · 0.0% FPR** (~2.9s).
+  - Full methodology, failure samples & reproducibility commands: [`docs/EXTERNAL_BENCHMARK.md`](https://github.com/BenTsai0212/immunogate/blob/main/docs/EXTERNAL_BENCHMARK.md).
 
-## Documentation & Live Interactive Sandbox
-- **Live Playground & Dev Studio:** https://immunogate.vercel.app
+## Documentation & Live Operator Console
+- **Live Operator Console:** https://immunogate.vercel.app
 - **Full Documentation, Security Model & Examples:** https://github.com/BenTsai0212/immunogate
-

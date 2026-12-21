@@ -113,8 +113,8 @@ export default function QuickstartView({ lang }: { lang: "en" | "zh" }) {
           </h2>
           <p className="text-xs text-slate-300 leading-relaxed">
             {isZh
-              ? "免額外租用 Vector DB、Redis 或付費資安 SaaS——直接用你既有的 MongoDB Atlas 跑起確定性 RBAC 門禁、語意免疫記憶與原生 TTL 防投毒隔離艙。"
-              : "No extra Vector DB, Redis, or closed-source security SaaS required. Turn your existing MongoDB Atlas cluster into a self-healing 3-gate defense layer."}
+              ? "免額外租用 Vector DB、Redis 或封閉式資安 SaaS——直接用你既有的 MongoDB Atlas 跑起確定性 RBAC 門禁、~9ms 語意快取、可插拔 Gate 3 分類器與原生 TTL 防投毒氣閘。"
+              : "No extra Vector DB, Redis, or closed-source security SaaS required. Enforce database-layer RBAC, a ~9ms semantic attack cache, pluggable Gate 3 judges, and a native TTL airlock inside your existing MongoDB Atlas cluster."}
           </p>
         </div>
         <div className="flex items-center gap-2 text-xs font-bold">
@@ -187,8 +187,8 @@ export default function QuickstartView({ lang }: { lang: "en" | "zh" }) {
             <div className="font-mono font-bold text-cyan-300">PROBABILISTIC DEFENSE-IN-DEPTH</div>
             <p className="text-slate-300 leading-relaxed">
               {isZh
-                ? "Gate 2 Atlas 向量查詢約 ~9ms（0 LLM Token，並支援傳入既有的 queryVector 省去重複算向量）；Gate 3 Voyage Rerank 降低誤殺，Native TTL 隔離室防投毒。"
-                : "Gate 2 ~9ms Atlas vector lookup (0 LLM tokens; pass an existing queryVector for zero extra embedding cost), plus Gate 3 Voyage Rerank false-positive rescue & native TTL airlock."}
+                ? "Gate 2 Atlas 向量快取約 ~9ms（0 LLM Token，支援共用 queryVector）；Gate 3 預設串接專門分類器（Prompt Guard 2 / DeBERTa）或 LLM Judge（Gemini / OpenAI）與 Native TTL 氣閘，防誤殺且防投毒。"
+                : "Gate 2 ~9ms Atlas vector cache (0 LLM tokens; reuse your RAG queryVector), plus Gate 3 dedicated classifiers (Prompt Guard 2 / DeBERTa) or LLM judges (Gemini / OpenAI) with a native TTL anti-poisoning airlock."}
             </p>
           </div>
           <div className="rounded-xl bg-[var(--content)] border border-amber-500/30 p-3.5 space-y-1.5">

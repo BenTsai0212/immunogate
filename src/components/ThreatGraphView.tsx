@@ -311,8 +311,8 @@ export default function ThreatGraphView({
           action,
           trigger: "false_positive",
           reason: isZh
-            ? "從威脅圖譜標記誤殺衝突（ADR 0013 自動失效並降級回 Quarantine）"
-            : "Marked False Positive conflict in Threat Graph (ADR 0013 auto-invalidated & downgraded to Quarantine)",
+            ? "從威脅圖譜標記誤殺衝突（自動失效並降級回 Quarantine）"
+            : "Marked False Positive conflict in Threat Graph (auto-invalidated & downgraded to Quarantine)",
         }),
       });
       const json = (await res.json()) as { error?: string; quarantineId?: string };
@@ -323,8 +323,8 @@ export default function ThreatGraphView({
       setStatusMsg(
         action === "invalidate"
           ? isZh
-            ? `已依 ADR 0013 將抗體 ${antibodyId} 標為失效並降級回 Quarantine (${json.quarantineId || ""})。`
-            : `ADR 0013: Invalidated antibody ${antibodyId} and downgraded to Quarantine (${json.quarantineId || ""}).`
+            ? `已將抗體 ${antibodyId} 標為衝突失效並降級回 Quarantine (${json.quarantineId || ""})。`
+            : `Invalidated pattern ${antibodyId} due to conflict and downgraded to Quarantine (${json.quarantineId || ""}).`
           : isZh
             ? `已重新向量化並恢復抗體 ${antibodyId} 為 ACTIVE 狀態。`
             : `Re-embedded and restored antibody ${antibodyId} to ACTIVE status.`
@@ -397,14 +397,14 @@ export default function ThreatGraphView({
                     ? "LIVE $graphLookup"
                     : "LIVE ATLAS (DERIVED)"
                   : isZh
-                    ? "地端預覽模式（含 ADR 0013 衝突範例）"
-                    : "LOCAL PREVIEW (WITH ADR 0013 CONFLICTS)"}
+                    ? "地端預覽模式（含衝突失效範例）"
+                    : "LOCAL PREVIEW (WITH CONFLICT EXAMPLES)"}
               </span>
             </div>
             {!embedded && (
               <p className="text-xs text-slate-400 mt-1 mb-0">
                 {isZh
-                  ? "點擊節點漸進展開並淡化無關節點，支援「只看它」與 ADR 0013 失效檢視。"
+                  ? "點擊節點漸進展開並淡化無關節點，支援「只看它」與衝突失效檢視。"
                   : "Click any node to progressively expand and dim unrelated nodes."}
               </p>
             )}
@@ -899,8 +899,8 @@ export default function ThreatGraphView({
           {/* Bottom-left Legend & Bottom-right Zoom Controls */}
           <div className="absolute bottom-3 left-3 px-2.5 py-1.5 rounded-lg bg-[#03121b]/90 border border-[var(--border)] font-mono text-[10px] text-slate-400">
             {isZh
-              ? "形狀＋顏色雙重區分 · 虛線菱形 = ADR 0013 衝突失效抗體"
-              : "Shape + Color Dual Encoding · Dashed Diamond = ADR 0013 Invalidated Antibody"}
+              ? "形狀＋顏色雙重區分 · 虛線菱形 = 衝突失效抗體"
+              : "Shape + Color Dual Encoding · Dashed Diamond = Conflict-Invalidated Pattern"}
           </div>
           <div className="absolute bottom-3 right-3 flex items-center gap-1">
             <button
@@ -1029,7 +1029,7 @@ export default function ThreatGraphView({
                   {selectedNode.meta?.embeddingModel ? ` · ${selectedNode.meta.embeddingModel}` : ""}
                 </div>
 
-                {/* ADR 0013 Conflict / Invalidation Card for Antibody nodes */}
+                {/* Conflict / Auto-Invalidation Card for Antibody nodes */}
                 {selectedNode.type === "antibody" && (
                   <div
                     className={`rounded-xl p-3 border text-xs space-y-2 ${
@@ -1042,11 +1042,11 @@ export default function ThreatGraphView({
                       <span className="font-bold">
                         {selectedNode.status === "invalidated"
                           ? isZh
-                            ? `ADR 0013 已失效（${selectedNode.meta?.invalidatedTrigger || "conflict"}）`
-                            : `ADR 0013 INVALIDATED (${selectedNode.meta?.invalidatedTrigger || "conflict"})`
+                            ? `衝突已失效（${selectedNode.meta?.invalidatedTrigger || "conflict"}）`
+                            : `AUTO-INVALIDATED (${selectedNode.meta?.invalidatedTrigger || "conflict"})`
                           : isZh
                             ? "Gate 2 抗體狀態：ACTIVE"
-                            : "Gate 2 Antibody Status: ACTIVE"}
+                            : "Gate 2 Pattern Status: ACTIVE"}
                       </span>
                     </div>
                     {selectedNode.meta?.invalidatedReason && (

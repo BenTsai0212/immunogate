@@ -13,8 +13,9 @@ export const gate: ImmunoGateClient =
   createImmunoGate({
     mongoUri: process.env.MONGODB_URI!,
     dbName: process.env.MONGODB_DB || "immunogate",
-    // Auto-detects VOYAGE_API_KEY, OPENAI_API_KEY, or GEMINI_API_KEY
+    // Embeddings (Gate 1 & Gate 2): auto-detects VOYAGE_API_KEY, OPENAI_API_KEY, or GEMINI_API_KEY
     embedding: { provider: "auto" },
+    // Gate 3 Intent Judge: auto-prioritizes Prompt Guard 2 (HF_TOKEN) -> Gemini -> OpenAI -> Voyage fallback
     rerank: { provider: "auto" },
     roleMap: {
       guest: ["public"],

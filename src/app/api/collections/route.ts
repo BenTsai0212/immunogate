@@ -104,7 +104,7 @@ export async function GET() {
           },
           antibody_audit_log: {
             count: counts[5],
-            desc: "Append-Only Governance Log · Immutable lifecycle & False Positive trail (ADR 0013)",
+            desc: "Append-Only Governance Log · Immutable lifecycle & False Positive audit trail",
             docs: auditLogDocs,
           },
           benign_exceptions: {

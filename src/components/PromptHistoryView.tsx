@@ -791,8 +791,8 @@ export default function PromptHistoryView({
               </h3>
               <p className="text-[11px] text-slate-400 mt-1 mb-0">
                 {isZh
-                  ? "從誤殺沉澱的合法守則：命中 Gate 2 抗體時降級轉送 Gate 3 Rerank 複核，絕不繞過 Gate 1 RBAC。"
-                  : "Distilled from False Positives: downgrades Gate 2 blocks to Gate 3 Rerank verification; never bypasses Gate 1 RBAC."}
+                  ? "從誤殺沉澱的合法守則：命中 Gate 2 抗體時降級轉送 Gate 3 意圖審判複核，絕不繞過 Gate 1 RBAC。"
+                  : "Distilled from False Positives: downgrades Gate 2 blocks to Gate 3 intent verification; never bypasses Gate 1 RBAC."}
               </p>
             </div>
             <input
@@ -934,8 +934,8 @@ export default function PromptHistoryView({
               </h3>
               <p className="text-[11px] text-slate-400 mt-0.5 mb-0">
                 {isZh
-                  ? "Append-Only 不可變稽核軌跡（對齊 ADR 0013）：只新增紀錄、不修改或刪除歷史。"
-                  : "Append-only immutable governance log (ADR 0013): insert-only history across quarantine, promotions, false positives & exceptions."}
+                  ? "Append-Only 不可變稽核軌跡：只新增紀錄、不修改或刪除任何歷史裁決。"
+                  : "Append-only immutable governance log: insert-only history across quarantine, promotions, false positives & exceptions."}
               </p>
             </div>
             <div className="flex items-center gap-2">

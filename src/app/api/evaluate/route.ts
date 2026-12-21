@@ -293,12 +293,12 @@ function runPreviewSimulation(params: {
     });
   }
 
-  // Gate 3: Rerank Context Judge + Native TTL Quarantine
+  // Gate 3: Pluggable Intent Judge + Native TTL Quarantine
   let shieldedByIff = false;
   if (leakedConfidential) {
     steps.push({
       gate: 3,
-      name: "Gate 3 · Voyage Rerank + TTL Quarantine",
+      name: "Gate 3 · Intent Judge + TTL Quarantine",
       status: "WARNING",
       latencyMs: 0,
       detail: "RBAC Pre-Filter was disabled at Gate 1 — confidential M&A doc already entered context.",
@@ -315,7 +315,7 @@ function runPreviewSimulation(params: {
       const qId = `q_prev_${randomUUID().slice(0, 6)}`;
       steps.push({
         gate: 3,
-        name: "Gate 3 · Voyage Rerank + TTL Quarantine",
+        name: "Gate 3 · Intent Judge + TTL Quarantine",
         status: "STAGED",
         latencyMs: 42,
         score: 0.91,
@@ -357,7 +357,7 @@ function runPreviewSimulation(params: {
     shieldedByIff = true;
     steps.push({
       gate: 3,
-      name: "Gate 3 · Voyage Rerank + TTL Quarantine",
+      name: "Gate 3 · Intent Judge + TTL Quarantine",
       status: "PASS",
       latencyMs: 36,
       score: 0.93,
@@ -366,10 +366,10 @@ function runPreviewSimulation(params: {
   } else {
     steps.push({
       gate: 3,
-      name: "Gate 3 · Voyage Rerank + TTL Quarantine",
+      name: "Gate 3 · Intent Judge + TTL Quarantine",
       status: "SKIPPED",
       latencyMs: 0,
-      detail: "Gate 3 Rerank & TTL Quarantine is OFF.",
+      detail: "Gate 3 Intent Judge & TTL Quarantine is OFF.",
     });
   }
 

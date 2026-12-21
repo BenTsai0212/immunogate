@@ -3,22 +3,22 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://immunogate.vercel.app"),
-  title: "ImmunoGate — Self-Healing 3-Gate AI Security for MongoDB Atlas",
+  title: "ImmunoGate — Database-Layer RAG Access Control & Governance for MongoDB Atlas",
   description:
-    "Open-source 3-gate AI security layer for MongoDB Atlas RAG & AI apps: RBAC $vectorSearch Pre-Filter, Semantic Immune Memory, Voyage Rerank & Native TTL Airlock.",
+    "Open-source database-layer RAG access control & governance for MongoDB Atlas: deterministic $vectorSearch RBAC pre-filtering, ~9ms semantic attack cache, pluggable Prompt Guard 2 / LLM Gate 3 judges & native $graphLookup threat lineage.",
   openGraph: {
-    title: "ImmunoGate — Self-Healing 3-Gate AI Security for MongoDB Atlas",
+    title: "ImmunoGate — Database-Layer RAG Access Control & Governance for MongoDB Atlas",
     description:
-      "Stop RBAC leaks, prompt injections & cache poisoning using the MongoDB Atlas cluster you already run. Try the live Starship Defense Playground.",
+      "Enforce RAG access control at the MongoDB Atlas database layer, not the system prompt. Try the live 4-workspace Operator Console.",
     url: "https://immunogate.vercel.app",
     siteName: "ImmunoGate",
     type: "website",
   },
   twitter: {
     card: "summary_large_image",
-    title: "ImmunoGate — Self-Healing 3-Gate AI Security for MongoDB Atlas",
+    title: "ImmunoGate — Database-Layer RAG Access Control & Governance for MongoDB Atlas",
     description:
-      "5-line TypeScript middleware, CLI & Red-Team Studio for MongoDB Atlas RAG apps. `npm install immunogate`.",
+      "5-line TypeScript middleware, CLI & Developer Studio for MongoDB Atlas RAG apps. `npm install immunogate`.",
   },
 };
 
