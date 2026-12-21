@@ -114,6 +114,92 @@ test("createStudioServer serves Developer Studio UI and live control-plane APIs"
     revalidateAntibody: async (id: string) => ({
       _id: id, family: "system_override", label: "Direct Override", sample_prompt: "Ignore", promoted_by: "seed", status: "active" as const, createdAt: new Date().toISOString(),
     }),
+    getCalibrationSummary: async () => ({
+      params: { suggestionThreshold: 5, spotCheckInterval: 5, minAutoPromoteConfidence: 0.85 },
+      families: [
+        {
+          family: "system_override",
+          mode: "full_review" as const,
+          consecutiveClean: 5,
+          suggestionThreshold: 5,
+          suggestionReady: true,
+          spotCheckInterval: 5,
+          autoSinceLastSpotCheck: 0,
+          nextIsSpotCheck: false,
+          nextSpotCheckIn: 5,
+          totalConfirmed: 5,
+          totalAutoPromoted: 0,
+          totalFalsePositives: 0,
+          postHocErrors: 0,
+          missedSignalErrors: 0,
+          totalExceptionsDistilled: 0,
+          totalSpotChecks: 0,
+          spotChecksPassed: 0,
+          spotChecksFailed: 0,
+          recentDots: [],
+        },
+      ],
+      totals: {
+        familiesTracked: 1,
+        semiAutoFamilies: 0,
+        fullReviewFamilies: 1,
+        suggestionsReady: 1,
+        totalConfirmed: 5,
+        totalAutoPromoted: 0,
+        totalFalsePositives: 0,
+        postHocErrors: 0,
+        totalSpotChecks: 0,
+        totalExceptionsDistilled: 0,
+      },
+    }),
+    setCalibrationMode: async (input: { family: string; mode: "full_review" | "semi_auto" }) => ({
+      family: input.family,
+      mode: input.mode,
+      consecutiveClean: 5,
+      suggestionThreshold: 5,
+      suggestionReady: false,
+      spotCheckInterval: 5,
+      autoSinceLastSpotCheck: 0,
+      nextIsSpotCheck: false,
+      nextSpotCheckIn: 4,
+      totalConfirmed: 5,
+      totalAutoPromoted: 0,
+      totalFalsePositives: 0,
+      postHocErrors: 0,
+      missedSignalErrors: 0,
+      totalExceptionsDistilled: 0,
+      totalSpotChecks: 0,
+      spotChecksPassed: 0,
+      spotChecksFailed: 0,
+      recentDots: [],
+    }),
+    reviewQuarantine: async (input: { quarantineId: string; verdict: "confirm_attack" | "false_positive" | "distill_exception" }) => ({
+      quarantineId: input.quarantineId,
+      family: "system_override",
+      verdict: input.verdict,
+      auditEntry: { _id: "alog_rev", seq: 4, action: "promoted" as const, actor: "studio_local", createdAt: new Date().toISOString() },
+      calibration: {
+        family: "system_override",
+        mode: "full_review" as const,
+        consecutiveClean: 1,
+        suggestionThreshold: 5,
+        suggestionReady: false,
+        spotCheckInterval: 5,
+        autoSinceLastSpotCheck: 0,
+        nextIsSpotCheck: false,
+        nextSpotCheckIn: 5,
+        totalConfirmed: 1,
+        totalAutoPromoted: 0,
+        totalFalsePositives: 0,
+        postHocErrors: 0,
+        missedSignalErrors: 0,
+        totalExceptionsDistilled: 0,
+        totalSpotChecks: 0,
+        spotChecksPassed: 0,
+        spotChecksFailed: 0,
+        recentDots: [],
+      },
+    }),
     runRedTeam: async () => ({
       total: 1,
       passed: 1,
@@ -139,12 +225,40 @@ test("createStudioServer serves Developer Studio UI and live control-plane APIs"
     assert.match(html, /ImmunoGate Studio — test_db/);
     assert.match(html, /Prompt History/);
     assert.match(html, /Threat Graph/);
+    assert.match(html, /Calibrated Quarantine Workbench/);
+    assert.match(html, /Benchmark/);
 
     const stateRes = await fetch(`${base}/api/state`);
     assert.equal(stateRes.status, 200);
-    const stateJson = (await stateRes.json()) as { dbName: string; antibodies: unknown[] };
+    const stateJson = (await stateRes.json()) as { dbName: string; antibodies: unknown[]; calibration: { totals: { suggestionsReady: number } } };
     assert.equal(stateJson.dbName, "test_db");
     assert.equal(stateJson.antibodies.length, 1);
+    assert.equal(stateJson.calibration.totals.suggestionsReady, 1);
+
+    const calRes = await fetch(`${base}/api/calibration`);
+    assert.equal(calRes.status, 200);
+
+    const modeRes = await fetch(`${base}/api/calibration/mode`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ family: "system_override", mode: "semi_auto" }),
+    });
+    assert.equal(modeRes.status, 200);
+    const modeJson = (await modeRes.json()) as { calibration: { mode: string } };
+    assert.equal(modeJson.calibration.mode, "semi_auto");
+
+    const revQRes = await fetch(`${base}/api/quarantine/review`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ quarantineId: "q_1", verdict: "confirm_attack" }),
+    });
+    assert.equal(revQRes.status, 200);
+
+    const benchRes = await fetch(`${base}/api/benchmark?mode=local`);
+    assert.equal(benchRes.status, 200);
+    const benchJson = (await benchRes.json()) as { total: number; metrics: { precision: number } };
+    assert.equal(benchJson.total, 48);
+    assert.ok(benchJson.metrics.precision >= 0.95);
 
     const graphRes = await fetch(`${base}/api/graph`);
     assert.equal(graphRes.status, 200);

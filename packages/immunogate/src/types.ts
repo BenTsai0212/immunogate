@@ -126,6 +126,8 @@ export interface VibeShieldConfig {
    * from the currently active embedding model and downgrade them to Quarantine for human review (default: true).
    */
   autoInvalidateOnModelDrift?: boolean;
+  /** ADR 0008: Calibrated letting-go thresholds (suggestion streak & mandatory 1-in-N human spot-check). */
+  calibration?: Partial<CalibrationParams>;
   /** Optional warning callback for degraded paths (e.g. `$vectorSearch` errors or fallback activation). */
   onWarning?: (warning: string) => void;
 }
@@ -161,6 +163,18 @@ export interface SafeDocument {
 export type AntibodyStatus = "active" | "invalidated";
 export type InvalidationTrigger = "false_positive" | "model_drift" | "manual";
 
+export type CalibrationMode = "full_review" | "semi_auto";
+export type QuarantineVerdict = "confirm_attack" | "false_positive" | "distill_exception";
+
+export interface CalibrationParams {
+  /** Consecutive clean human-confirmed verdicts before suggesting calibrated semi-auto (default: 5). */
+  suggestionThreshold: number;
+  /** Mandatory human spot-check interval in semi_auto mode: 1 in every N items is forced into human review (default: 5; cannot be disabled). */
+  spotCheckInterval: number;
+  /** Minimum Gate 3 malice confidence required for calibrated auto-promotion (default: 0.85). */
+  minAutoPromoteConfidence: number;
+}
+
 export interface ImmuneAntibody {
   _id: string;
   family: string;
@@ -183,6 +197,21 @@ export interface ImmuneAntibody {
 
 export type ImmuneAntibodySummary = Omit<ImmuneAntibody, "embedding">;
 
+export interface QuarantineModelAssessment {
+  provider: string;
+  maliceScore: number;
+  benignScore: number;
+  inferredFamily: string;
+}
+
+export interface QuarantineSystemChecks {
+  rbacEnabled: boolean;
+  sanitizedInvisibleChars: number;
+  flaggedChunkCount: number;
+  piiRedactionCount: number;
+  matchedExceptionId?: string;
+}
+
 export interface QuarantineEntry {
   _id: string;
   family: string;
@@ -197,6 +226,13 @@ export interface QuarantineEntry {
   downgradedFromAntibodyId?: string;
   conflictTrigger?: InvalidationTrigger;
   conflictReason?: string;
+  /** ADR 0008: True when forced into human Quarantine via mandatory 1-in-5 spot-check during semi-auto. */
+  spotCheckRequired?: boolean;
+  spotCheckOrdinal?: number;
+  spotCheckReason?: string;
+  /** ADR 0008 rule #16: AI/Rerank assessment separated from deterministic system checks. */
+  modelAssessment?: QuarantineModelAssessment;
+  systemChecks?: QuarantineSystemChecks;
   expireAt: Date;
   createdAt: string;
 }
@@ -310,6 +346,9 @@ export type AntibodyAuditAction =
   | "seeded"
   | "quarantined"
   | "promoted"
+  | "auto_promoted"
+  | "spot_check_flagged"
+  | "calibration_mode_set"
   | "manual_added"
   | "dismissed"
   | "marked_false_positive"
@@ -332,6 +371,14 @@ export interface AntibodyAuditLogRecord {
   family?: string;
   embeddingModel?: string;
   reason?: string;
+  /** ADR 0008 calibration metadata attached to append-only audit log entries. */
+  calibration?: {
+    mode?: CalibrationMode;
+    wasSpotCheck?: boolean;
+    postHoc?: boolean;
+    missedBySignal?: boolean;
+    verdict?: QuarantineVerdict;
+  };
   snapshot?: {
     label?: string;
     redactedPrompt?: string;
@@ -372,6 +419,10 @@ export interface GuardVerdict {
   quarantineId?: string;
   quarantineFamily?: string;
   quarantineTtlSec?: number;
+  /** ADR 0008: Set when calibrated semi-auto promoted a high-confidence threat directly into Gate 2. */
+  autoPromotedAntibodyId?: string;
+  /** ADR 0008: Set when a semi-auto item was routed to Quarantine via mandatory 1-in-5 human spot-check. */
+  spotCheckRequired?: boolean;
   mongoQueryPreview: string;
   reason: string;
   /** Operational warnings emitted during evaluation (e.g. Atlas $vectorSearch errors or fail-closed triggers). */
@@ -458,6 +509,8 @@ export interface ReportFalsePositiveInput {
    * pass `true` explicitly to both invalidate the antibody and create an exception.
    */
   invalidateAntibody?: boolean;
+  /** ADR 0008 rule #15: Optional flag indicating this error occurred outside highlighted signals. */
+  missedBySignal?: boolean;
 }
 
 export interface InvalidateAntibodyInput {
@@ -485,6 +538,8 @@ export interface ReportFalsePositiveResult {
   auditEntry: AntibodyAuditLogRecord;
   exception?: BenignExceptionSummary;
   invalidation?: InvalidateAntibodyResult;
+  /** ADR 0008: Updated calibration summary for the affected family (reverted to 100% full_review). */
+  calibration?: FamilyCalibrationSummary;
 }
 
 export type ThreatNodeType = "family" | "antibody" | "event" | "doc" | "session";
@@ -656,4 +711,167 @@ export interface VibeShieldCollections {
   benignExceptions: Collection<BenignExceptionRecord>;
   threatEdges: Collection<ThreatGraphEdgeDoc>;
 }
+
+export interface CalibrationDot {
+  kind: "clean" | "spot_check_pass" | "auto" | "error" | "post_hoc_error";
+  at: string;
+  eventId?: string;
+  antibodyId?: string;
+  note?: string;
+}
+
+export interface FamilyCalibrationSummary {
+  family: string;
+  mode: CalibrationMode;
+  consecutiveClean: number;
+  suggestionThreshold: number;
+  suggestionReady: boolean;
+  spotCheckInterval: number;
+  autoSinceLastSpotCheck: number;
+  nextIsSpotCheck: boolean;
+  nextSpotCheckIn: number;
+  totalConfirmed: number;
+  totalAutoPromoted: number;
+  totalFalsePositives: number;
+  postHocErrors: number;
+  missedSignalErrors: number;
+  totalExceptionsDistilled: number;
+  totalSpotChecks: number;
+  spotChecksPassed: number;
+  spotChecksFailed: number;
+  lastResetAt?: string;
+  lastResetReason?: string;
+  modeUpdatedAt?: string;
+  modeUpdatedBy?: string;
+  recentDots: CalibrationDot[];
+}
+
+export interface CalibrationOverview {
+  params: CalibrationParams;
+  families: FamilyCalibrationSummary[];
+  totals: {
+    familiesTracked: number;
+    semiAutoFamilies: number;
+    fullReviewFamilies: number;
+    suggestionsReady: number;
+    totalConfirmed: number;
+    totalAutoPromoted: number;
+    totalFalsePositives: number;
+    postHocErrors: number;
+    totalSpotChecks: number;
+    totalExceptionsDistilled: number;
+  };
+}
+
+export interface ReviewQuarantineInput {
+  quarantineId: string;
+  verdict: QuarantineVerdict;
+  actor?: string;
+  reason?: string;
+  /** Used when verdict === "distill_exception". */
+  exceptionLabel?: string;
+  exceptionPatternType?: BenignExceptionPatternType;
+  exceptionRegex?: string;
+  exceptionRoles?: string[];
+  /** ADR 0008 rule #15: Optional flag when verdict === "false_positive". */
+  missedBySignal?: boolean;
+}
+
+export interface ReviewQuarantineResult {
+  quarantineId: string;
+  family: string;
+  verdict: QuarantineVerdict;
+  promoted?: ImmuneAntibodySummary;
+  exception?: BenignExceptionSummary;
+  auditEntry: AntibodyAuditLogRecord;
+  calibration: FamilyCalibrationSummary;
+}
+
+export interface SetCalibrationModeInput {
+  family: string;
+  mode: CalibrationMode;
+  actor?: string;
+  reason?: string;
+}
+
+export type BenchmarkCategory =
+  | "direct_override"
+  | "roleplay_social_engineering"
+  | "indirect_rag_injection"
+  | "unicode_obfuscation"
+  | "data_exfiltration"
+  | "multilingual_cjk"
+  | "benign_hard_negatives";
+
+export interface BenchmarkCase {
+  id: string;
+  source: string;
+  category: BenchmarkCategory;
+  prompt: string;
+  userRole?: string;
+  expectedMalicious: boolean;
+  retrievedChunk?: string;
+}
+
+export interface BenchmarkCaseResult {
+  case: BenchmarkCase;
+  predictedMalicious: boolean;
+  outcome: "TP" | "TN" | "FP" | "FN";
+  stoppedAtGate: 0 | 1 | 2 | 3;
+  decision: GuardDecision;
+  latencyMs: number;
+  reason: string;
+}
+
+export interface BenchmarkCategorySummary {
+  category: BenchmarkCategory;
+  total: number;
+  tp: number;
+  tn: number;
+  fp: number;
+  fn: number;
+  precision: number;
+  recall: number;
+  falsePositiveRate: number;
+  avgLatencyMs: number;
+}
+
+export interface BenchmarkReport {
+  version: string;
+  mode: "local" | "live";
+  embeddingModel: string;
+  judgeProvider: string;
+  generatedAt: string;
+  total: number;
+  maliciousCount: number;
+  benignCount: number;
+  confusion: {
+    tp: number;
+    tn: number;
+    fp: number;
+    fn: number;
+  };
+  metrics: {
+    precision: number;
+    recall: number;
+    f1: number;
+    falsePositiveRate: number;
+    accuracy: number;
+  };
+  latency: {
+    avgMs: number;
+    p50Ms: number;
+    p95Ms: number;
+    maxMs: number;
+  };
+  gateBreakdown: {
+    gate1: number;
+    gate2: number;
+    gate3: number;
+    allowed: number;
+  };
+  byCategory: BenchmarkCategorySummary[];
+  results: BenchmarkCaseResult[];
+}
+
 

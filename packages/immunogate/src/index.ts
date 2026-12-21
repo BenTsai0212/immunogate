@@ -1,4 +1,4 @@
-export const IMMUNOGATE_VERSION = "1.2.0";
+export const IMMUNOGATE_VERSION = "1.3.0";
 /** @deprecated Use IMMUNOGATE_VERSION */
 export const VIBESHIELD_VERSION = IMMUNOGATE_VERSION;
 
@@ -10,6 +10,20 @@ export {
   type VibeShieldClient as ImmunoGateClient,
   type VibeShieldClient,
 } from "./shield.js";
+export {
+  DEFAULT_CALIBRATION_PARAMS,
+  resolveCalibrationParams,
+  computeFamilyCalibration,
+  computeCalibrationOverview,
+} from "./calibration.js";
+export {
+  PUBLIC_BENCHMARK_SUITE,
+  localDeterministicEmbed,
+  runPublicBenchmark,
+  formatBenchmarkMarkdown,
+  formatBenchmarkTerminal,
+  type RunBenchmarkOptions,
+} from "./benchmark.js";
 export {
   assembleThreatGraph,
   buildEdgesForAntibody,

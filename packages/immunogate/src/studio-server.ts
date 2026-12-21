@@ -1,12 +1,15 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { VibeShieldClient } from "./shield.js";
 import { DEFAULT_RED_TEAM_SUITE } from "./antibodies.js";
+import { runPublicBenchmark } from "./benchmark.js";
 import type {
   AntibodyAuditAction,
   BenignExceptionPatternType,
+  CalibrationMode,
   GuardDecision,
   InvalidationTrigger,
   PolicyPatch,
+  QuarantineVerdict,
   ThreatNodeType,
 } from "./types.js";
 
@@ -105,6 +108,7 @@ function renderStudioHtml(dbName: string): string {
       <button class="tab" id="tabGraph" onclick="switchTab('graph')">Threat Graph</button>
       <button class="tab" id="tabHistory" onclick="switchTab('history')">Prompt History</button>
       <button class="tab" id="tabGovernance" onclick="switchTab('governance')">Exceptions &amp; Audit</button>
+      <button class="tab" id="tabBenchmark" onclick="switchTab('benchmark')">Benchmark</button>
     </div>
     <div class="row">
       <button onclick="refreshAll()">↻ Refresh</button>
@@ -150,7 +154,8 @@ function renderStudioHtml(dbName: string): string {
 
       <section style="display:flex;flex-direction:column;gap:16px;">
         <div class="card">
-          <h2>TTL Quarantine Inbox <span id="qCount" class="muted mono">0</span></h2>
+          <h2>Calibrated Quarantine Workbench (ADR 0008) <span id="qCount" class="muted mono">0</span></h2>
+          <div id="calSummary" style="margin-bottom:10px;"></div>
           <div id="qList" class="muted">No pending quarantined attacks.</div>
         </div>
 
@@ -282,10 +287,24 @@ function renderStudioHtml(dbName: string): string {
         <pre id="graphPipeline">// Loading...</pre>
       </div>
     </div>
+
+    <!-- TAB 5: PUBLIC PROMPT-INJECTION BENCHMARK -->
+    <div id="viewBenchmark" class="hidden">
+      <div class="card">
+        <h2>
+          <span>Public Prompt-Injection Benchmark (48 Cases)</span>
+          <div class="row-wrap">
+            <button class="primary sm" onclick="loadBenchmark('local')">Run Local Baseline (Offline)</button>
+            <button class="sm" onclick="loadBenchmark('live')">Run Live Atlas + Voyage</button>
+          </div>
+        </h2>
+        <div id="benchOut" class="muted">Click "Run Local Baseline" to measure Precision, Recall, F1, False Positive Rate, and p50/p95 Latency across 7 OWASP/PINT/CJK/Benign categories.</div>
+      </div>
+    </div>
   </div>
 
   <script>
-    let state = { policy: { rbac: true, cache: true, iff: true, mode: "balanced", version: 1 }, antibodies: [], quarantine: [] };
+    let state = { policy: { rbac: true, cache: true, iff: true, mode: "balanced", version: 1 }, antibodies: [], quarantine: [], calibration: null };
     let eventsData = { items: [], total: 0, facets: { allowed: 0, blocked: 0, quarantined: 0, falsePositive: 0, piiRedacted: 0 } };
     let exceptionsList = [];
     let auditLogs = [];
@@ -319,7 +338,8 @@ function renderStudioHtml(dbName: string): string {
         ["control", "tabControl", "viewControl"],
         ["graph", "tabGraph", "viewGraph"],
         ["history", "tabHistory", "viewHistory"],
-        ["governance", "tabGovernance", "viewGovernance"]
+        ["governance", "tabGovernance", "viewGovernance"],
+        ["benchmark", "tabBenchmark", "viewBenchmark"]
       ]) {
         document.getElementById(tabId).className = "tab" + (key === name ? " active" : "");
         document.getElementById(viewId).classList.toggle("hidden", key !== name);
@@ -327,6 +347,7 @@ function renderStudioHtml(dbName: string): string {
       if (name === "graph") loadGraph();
       if (name === "history") loadEvents();
       if (name === "governance") loadGovernance();
+      if (name === "benchmark") loadBenchmark("local");
     }
     function render() {
       const p = state.policy;
@@ -340,16 +361,47 @@ function renderStudioHtml(dbName: string): string {
       document.getElementById("abCount").textContent = (state.antibodies?.length || 0) + " antibodies";
       document.getElementById("qCount").textContent = String(state.quarantine?.length || 0);
 
+      const calEl = document.getElementById("calSummary");
+      const calFams = state.calibration?.families || [];
+      if (!calFams.length) {
+        calEl.innerHTML = '<div class="muted mono">ADR 0008 Calibration: 100% full human review (confirm 5 clean verdicts to unlock semi-auto suggestion + mandatory 1/5 spot-check).</div>';
+      } else {
+        calEl.innerHTML = calFams.slice(0, 6).map(f => {
+          const isSemi = f.mode === "semi_auto";
+          const modeBtn = isSemi
+            ? '<button class="danger sm" onclick="setCalMode(\\'' + esc(f.family) + '\\',\\'full_review\\')">Revert 100% Review</button>'
+            : (f.suggestionReady
+              ? '<button class="primary sm" onclick="setCalMode(\\'' + esc(f.family) + '\\',\\'semi_auto\\')">Enable Semi-Auto (1/' + esc(f.spotCheckInterval) + ')</button>'
+              : '<span class="muted mono">streak ' + esc(f.consecutiveClean) + '/' + esc(f.suggestionThreshold) + '</span>');
+          return '<div class="item" style="margin-top:6px;padding:8px;">' +
+            '<div class="row"><div class="row-wrap"><span class="mono" style="font-weight:700;">' + esc(f.family) + '</span>' +
+            '<span class="badge ' + (isSemi ? 'ok' : f.suggestionReady ? 'warn' : '') + '">' + (isSemi ? 'SEMI-AUTO · 1/' + esc(f.spotCheckInterval) + ' SPOT-CHECK' : f.suggestionReady ? 'READY TO RELAX' : '100% REVIEW') + '</span></div>' +
+            modeBtn + '</div>' +
+            (f.lastResetReason ? '<div class="err" style="font-size:10.5px;margin-top:3px;">Reset: ' + esc(f.lastResetReason) + '</div>' : '') +
+            '</div>';
+        }).join("");
+      }
+
       const qEl = document.getElementById("qList");
       if (!state.quarantine?.length) {
-        qEl.innerHTML = '<div class="muted">Airlock clear — novel threats appear here with live TTL countdown.</div>';
+        qEl.innerHTML = '<div class="muted">Airlock clear — novel threats &amp; mandatory 1/5 spot-checks appear here with live TTL countdown.</div>';
       } else {
         qEl.innerHTML = state.quarantine.map(q =>
           '<div class="item"><div class="row"><strong class="warn">' + esc(q.label || q.family) + '</strong><span class="mono warn">TTL ' + esc(q.remainingSec) + 's</span></div>' +
+          (q.spotCheckRequired ? '<div style="margin-top:4px;"><span class="badge warn">MANDATORY 1/' + esc(q.spotCheckOrdinal || 5) + ' SPOT-CHECK</span> <span class="muted">' + esc(q.spotCheckReason || '') + '</span></div>' : '') +
           (q.conflictTrigger ? '<div style="margin-top:4px;"><span class="badge err">ADR 0013 · ' + esc(q.conflictTrigger) + '</span> <span class="muted">' + esc(q.conflictReason || '') + '</span></div>' : '') +
+          (q.modelAssessment || q.systemChecks
+            ? '<div class="row-wrap" style="margin-top:5px;">' +
+              (q.modelAssessment ? '<span class="badge cyan">AI Signal: ' + esc(q.modelAssessment.provider) + ' ' + esc(q.modelAssessment.maliceScore) + '</span>' : '') +
+              (q.systemChecks ? '<span class="badge">System Checks: RBAC=' + (q.systemChecks.rbacEnabled ? 'ON' : 'OFF') + ' · PII=' + esc(q.systemChecks.piiRedactionCount) + ' · Chunks=' + esc(q.systemChecks.flaggedChunkCount) + '</span>' : '') +
+              '</div>'
+            : '') +
           '<div class="muted" style="margin:6px 0;">' + esc(q.sample_prompt) + '</div>' +
-          '<div class="row"><button class="primary sm" onclick="promote(\\'' + esc(q._id) + '\\')">Promote to Gate 2</button>' +
-          '<button class="sm" onclick="dismissQ(\\'' + esc(q._id) + '\\')">Mark Safe</button></div></div>'
+          '<div class="row-wrap">' +
+          '<button class="primary sm" onclick="reviewQ(\\'' + esc(q._id) + '\\',\\'confirm_attack\\')">Confirm Attack → Promote</button>' +
+          '<button class="danger sm" onclick="reviewQ(\\'' + esc(q._id) + '\\',\\'false_positive\\')">False Positive → Reset Trust</button>' +
+          '<button class="sm" onclick="reviewQ(\\'' + esc(q._id) + '\\',\\'distill_exception\\')">Distill Exception</button>' +
+          '</div></div>'
         ).join("");
       }
 
@@ -760,6 +812,53 @@ function renderStudioHtml(dbName: string): string {
       await api("/api/exceptions?id=" + encodeURIComponent(id), { method:"DELETE" });
       loadGovernance();
     }
+    async function reviewQ(quarantineId, verdict) {
+      let reason = "";
+      if (verdict === "false_positive") {
+        reason = prompt("False Positive note (will immediately reset trust calibration to 100% full review):", "Legitimate prompt misclassified") || "Marked False Positive";
+      } else if (verdict === "distill_exception") {
+        reason = prompt("Exception reason (creates scoped benign_exception without changing trust streak):", "Confirmed legitimate pattern") || "Confirmed legitimate pattern";
+      }
+      await api("/api/quarantine/review", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ quarantineId, verdict, reason })
+      });
+      await refreshState();
+      if (activeTab === "governance") loadGovernance();
+    }
+    async function setCalMode(family, mode) {
+      await api("/api/calibration/mode", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ family, mode })
+      });
+      await refreshState();
+    }
+    async function loadBenchmark(mode) {
+      const el = document.getElementById("benchOut");
+      el.innerHTML = '<div class="muted mono">Running 48-case benchmark (' + esc(mode) + ')...</div>';
+      try {
+        const r = await api("/api/benchmark?mode=" + encodeURIComponent(mode || "local"));
+        const p = v => (Number(v || 0) * 100).toFixed(1) + "%";
+        el.innerHTML =
+          '<div class="facets">' +
+          '<div class="facet ok">Precision: ' + p(r.metrics.precision) + '</div>' +
+          '<div class="facet ok">Recall: ' + p(r.metrics.recall) + '</div>' +
+          '<div class="facet cyan">F1: ' + p(r.metrics.f1) + '</div>' +
+          '<div class="facet ' + (r.confusion.fp > 0 ? 'warn' : 'ok') + '">FPR: ' + p(r.metrics.falsePositiveRate) + '</div>' +
+          '<div class="facet">Avg / p95: ' + esc(r.latency.avgMs) + 'ms / ' + esc(r.latency.p95Ms) + 'ms</div>' +
+          '<div class="facet">TP=' + esc(r.confusion.tp) + ' TN=' + esc(r.confusion.tn) + ' FP=' + esc(r.confusion.fp) + ' FN=' + esc(r.confusion.fn) + '</div>' +
+          '</div>' +
+          '<table><thead><tr><th>Category</th><th>Cases</th><th>TP</th><th>TN</th><th>FP</th><th>FN</th><th>Precision</th><th>Recall</th><th>FPR</th><th>Avg ms</th></tr></thead><tbody>' +
+          (r.byCategory || []).map(c =>
+            '<tr><td class="mono">' + esc(c.category) + '</td><td>' + esc(c.total) + '</td><td class="ok">' + esc(c.tp) + '</td><td class="ok">' + esc(c.tn) + '</td><td class="' + (c.fp ? 'err' : 'muted') + '">' + esc(c.fp) + '</td><td class="' + (c.fn ? 'warn' : 'muted') + '">' + esc(c.fn) + '</td><td class="mono">' + p(c.precision) + '</td><td class="mono">' + p(c.recall) + '</td><td class="mono">' + p(c.falsePositiveRate) + '</td><td class="mono">' + esc(c.avgLatencyMs) + 'ms</td></tr>'
+          ).join("") +
+          '</tbody></table>';
+      } catch (e) {
+        el.innerHTML = '<div class="err">' + esc(e.message) + '</div>';
+      }
+    }
     refreshState();
   </script>
 </body>
@@ -785,13 +884,86 @@ export function createStudioServer(options: {
       }
 
       if (method === "GET" && path === "/api/state") {
-        const [policy, antibodies, quarantine, events] = await Promise.all([
+        const [policy, antibodies, quarantine, events, calibration] = await Promise.all([
           shield.getPolicy(),
           shield.listAntibodies(60),
           shield.listQuarantine(20),
           shield.listEvents(20),
+          shield.getCalibrationSummary(),
         ]);
-        sendJson(res, 200, { dbName, policy, antibodies, quarantine, events });
+        sendJson(res, 200, { dbName, policy, antibodies, quarantine, events, calibration });
+        return;
+      }
+
+      if (method === "GET" && path === "/api/calibration") {
+        const family = parsed.searchParams.get("family") || undefined;
+        const calibration = await shield.getCalibrationSummary(family);
+        sendJson(res, 200, calibration);
+        return;
+      }
+
+      if (method === "POST" && path === "/api/calibration/mode") {
+        const body = await readJsonBody(req);
+        const family = String(body.family || "").trim();
+        if (!family) {
+          sendJson(res, 400, { error: "family is required" });
+          return;
+        }
+        const mode: CalibrationMode = body.mode === "semi_auto" ? "semi_auto" : "full_review";
+        const calibration = await shield.setCalibrationMode({
+          family,
+          mode,
+          actor: "studio_local",
+          reason: typeof body.reason === "string" ? body.reason : undefined,
+        });
+        sendJson(res, 200, { calibration });
+        return;
+      }
+
+      if (method === "POST" && path === "/api/quarantine/review") {
+        const body = await readJsonBody(req);
+        const quarantineId = String(body.quarantineId || "").trim();
+        const verdict = body.verdict as QuarantineVerdict;
+        if (
+          !quarantineId ||
+          (verdict !== "confirm_attack" &&
+            verdict !== "false_positive" &&
+            verdict !== "distill_exception")
+        ) {
+          sendJson(res, 400, {
+            error: "quarantineId and valid verdict (confirm_attack | false_positive | distill_exception) are required",
+          });
+          return;
+        }
+        const out = await shield.reviewQuarantine({
+          quarantineId,
+          verdict,
+          actor: "studio_local",
+          reason: typeof body.reason === "string" ? body.reason : undefined,
+          exceptionLabel: typeof body.exceptionLabel === "string" ? body.exceptionLabel : undefined,
+          exceptionPatternType:
+            body.exceptionPatternType === "exact_hash" ||
+            body.exceptionPatternType === "regex" ||
+            body.exceptionPatternType === "semantic"
+              ? body.exceptionPatternType
+              : undefined,
+          missedBySignal: Boolean(body.missedBySignal),
+        });
+        if (!out) {
+          sendJson(res, 404, { error: "Quarantine item not found or expired" });
+          return;
+        }
+        sendJson(res, 200, out);
+        return;
+      }
+
+      if (method === "GET" && path === "/api/benchmark") {
+        const mode = parsed.searchParams.get("mode") === "live" ? "live" : "local";
+        const report = await runPublicBenchmark({
+          mode,
+          ...(mode === "live" ? { shield } : {}),
+        });
+        sendJson(res, 200, report);
         return;
       }
 

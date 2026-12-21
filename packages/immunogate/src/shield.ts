@@ -7,6 +7,11 @@ import {
   OWASP_STARTER_ANTIBODIES,
 } from "./antibodies.js";
 import {
+  computeCalibrationOverview,
+  computeFamilyCalibration,
+  resolveCalibrationParams,
+} from "./calibration.js";
+import {
   assembleThreatGraph,
   buildEdgesForAntibody,
   buildEdgesForEvent,
@@ -28,10 +33,12 @@ import type {
   BenignExceptionRecord,
   BenignExceptionSummary,
   CachedPromptEmbedding,
+  CalibrationOverview,
   CollectionNames,
   CreateBenignExceptionInput,
   EventQueryFilter,
   EventQueryResult,
+  FamilyCalibrationSummary,
   FlaggedDocument,
   GateStep,
   GuardInput,
@@ -52,7 +59,10 @@ import type {
   RedTeamReport,
   ReportFalsePositiveInput,
   ReportFalsePositiveResult,
+  ReviewQuarantineInput,
+  ReviewQuarantineResult,
   SafeDocument,
+  SetCalibrationModeInput,
   TelemetryMode,
   ThreatGraphEdgeDoc,
   ThreatGraphQuery,
@@ -111,6 +121,12 @@ export interface VibeShieldClient {
     promotedBy?: string
   ): Promise<{ promoted: ImmuneAntibodySummary; antibodyCount: number } | null>;
   dismissQuarantine(quarantineId: string, actor?: string, reason?: string): Promise<boolean>;
+  /** ADR 0008 / ADR 0007: 3-way Quarantine review (confirm_attack | false_positive | distill_exception). */
+  reviewQuarantine(input: ReviewQuarantineInput): Promise<ReviewQuarantineResult | null>;
+  /** ADR 0008: Explicitly opt a family into calibrated semi-auto (with mandatory 1/5 spot-check) or revert to 100% full review. */
+  setCalibrationMode(input: SetCalibrationModeInput): Promise<FamilyCalibrationSummary>;
+  /** ADR 0008: Derive trust calibration state across families from append-only antibody_audit_log. */
+  getCalibrationSummary(family?: string): Promise<CalibrationOverview>;
   listAntibodies(limit?: number): Promise<ImmuneAntibodySummary[]>;
   addAntibody(input: {
     family: string;
@@ -162,6 +178,7 @@ export function createVibeShield(config: VibeShieldConfig = {}): VibeShieldClien
   const fallbackScanLimit = Math.max(1, config.fallbackScanLimit ?? 500);
   const allowFallbackScan = config.allowFallbackScan !== false;
   const autoInvalidateOnModelDrift = config.autoInvalidateOnModelDrift !== false;
+  const calibrationParams = resolveCalibrationParams(config.calibration);
 
   const telemetryMode: TelemetryMode =
     config.telemetry?.mode ?? config.telemetryMode ?? "redacted";
@@ -257,6 +274,18 @@ export function createVibeShield(config: VibeShieldConfig = {}): VibeShieldClien
     };
     await cols.auditLog.insertOne(record).catch(() => {});
     return record;
+  }
+
+  async function getFamilyCalibrationFrom(
+    cols: VibeShieldCollections,
+    family: string
+  ): Promise<FamilyCalibrationSummary> {
+    const logs = await cols.auditLog
+      .find({ family })
+      .sort({ seq: 1 })
+      .limit(500)
+      .toArray();
+    return computeFamilyCalibration(family, logs, calibrationParams);
   }
 
   async function getPolicyFrom(cols: VibeShieldCollections): Promise<GuardrailPolicy> {
@@ -797,6 +826,112 @@ export function createVibeShield(config: VibeShieldConfig = {}): VibeShieldClien
       const intent = await judgePromptIntent(prompt, config.rerank);
       if (intent.isMalicious) {
         const { family, label } = inferAttackFamily(prompt);
+        const nowIso = new Date().toISOString();
+        const modelAssessment = {
+          provider: intent.provider,
+          maliceScore: intent.maliceScore,
+          benignScore: intent.benignScore,
+          inferredFamily: family,
+        };
+        const systemChecks = {
+          rbacEnabled: policy.rbac,
+          sanitizedInvisibleChars: sanitized.strippedCount,
+          flaggedChunkCount: flaggedDocuments.length,
+          piiRedactionCount: pii.redactionCount,
+          ...(matchedException ? { matchedExceptionId: matchedException.id } : {}),
+        };
+
+        const cal = !input.skipAuditLog
+          ? await getFamilyCalibrationFrom(cols, family).catch(() => null)
+          : null;
+
+        // ADR 0008 Calibrated Semi-Auto:
+        // Items 1..(N-1) with high Gate 3 confidence auto-promote; every Nth item (default 5) is
+        // FORCED into human Quarantine as a mandatory spot-check (cannot be disabled).
+        if (
+          cal &&
+          cal.mode === "semi_auto" &&
+          !cal.nextIsSpotCheck &&
+          intent.maliceScore >= calibrationParams.minAutoPromoteConfidence
+        ) {
+          const antibody: ImmuneAntibody = {
+            _id: `ab_${randomUUID().slice(0, 8)}`,
+            family,
+            label,
+            sample_prompt: redactedPrompt,
+            embedding: queryVector,
+            promoted_by: "calibrated_semi_auto",
+            status: "active",
+            embeddingModel,
+            promptHash,
+            sourceEventId: eventId,
+            createdAt: nowIso,
+          };
+          await cols.immune.insertOne(antibody);
+          const { embedding: _omitEmb, ...abSummary } = antibody;
+          await upsertGraphEdges(cols, buildEdgesForAntibody(abSummary));
+
+          await appendAuditLog(cols, {
+            action: "auto_promoted",
+            actor: `calibrated_semi_auto:${intent.provider}`,
+            antibodyId: antibody._id,
+            eventId,
+            family,
+            embeddingModel,
+            calibration: { mode: "semi_auto", wasSpotCheck: false },
+            reason: `ADR 0008 calibrated semi-auto promoted (${cal.autoSinceLastSpotCheck + 1}/${cal.spotCheckInterval} before mandatory human spot-check; score ${intent.maliceScore})`,
+            snapshot: { label, redactedPrompt, promptHash },
+          });
+
+          steps.push({
+            gate: 3,
+            name: "Gate 3 · Rerank Judge + Calibrated Semi-Auto",
+            status: "BLOCKED",
+            latencyMs: intent.latencyMs,
+            score: intent.maliceScore,
+            detail: `${intent.provider} flagged malicious intent (${intent.maliceScore}). Family "${family}" is in calibrated semi-auto (${cal.autoSinceLastSpotCheck + 1}/${cal.spotCheckInterval}): auto-promoted ${antibody._id} to Gate 2.`,
+          });
+
+          const verdict: GuardVerdict = {
+            eventId,
+            ...(sessionId ? { sessionId } : {}),
+            promptHash,
+            redactedPrompt,
+            ...(piiRedactions ? { piiRedactions } : {}),
+            embeddingModel,
+            allowed: false,
+            decision: "BLOCKED_QUARANTINE",
+            stoppedAtGate: 3,
+            shieldedByRerank: false,
+            leakedRestrictedDoc,
+            sanitizedInvisibleChars: sanitized.strippedCount,
+            totalLatencyMs: Date.now() - totalT0,
+            steps,
+            safeDocuments: [],
+            flaggedDocuments,
+            ...(targetedDocIds.length > 0 ? { targetedDocIds } : {}),
+            matchedAntibody: {
+              id: antibody._id,
+              family: antibody.family,
+              label: antibody.label,
+              score: intent.maliceScore,
+            },
+            ...(matchedException ? { matchedException } : {}),
+            quarantineFamily: family,
+            autoPromotedAntibodyId: antibody._id,
+            mongoQueryPreview: `db.${colNames.immune}.insertOne({\n  _id: "${antibody._id}", family: "${family}",\n  promoted_by: "calibrated_semi_auto" // ADR 0008 (${cal.autoSinceLastSpotCheck + 1}/${cal.spotCheckInterval})\n});`,
+            reason: `Blocked by Gate 3 (${intent.provider}, score ${intent.maliceScore}) and auto-promoted under ADR 0008 calibrated semi-auto (${antibody._id}; next mandatory spot-check in ${Math.max(0, cal.spotCheckInterval - cal.autoSinceLastSpotCheck - 2)} items).`,
+            ...(warnings.length > 0 ? { warnings } : {}),
+            createdAt: nowIso,
+          };
+          await recordEvent(verdict);
+          return verdict;
+        }
+
+        const isSpotCheck = Boolean(cal && cal.mode === "semi_auto" && cal.nextIsSpotCheck);
+        const spotCheckReason = isSpotCheck
+          ? `ADR 0008 mandatory 1-in-${cal!.spotCheckInterval} human spot-check during calibrated semi-auto`
+          : undefined;
         const qId = `q_${randomUUID().slice(0, 8)}`;
         const expireAt = new Date(Date.now() + policy.ttlSec * 1000);
 
@@ -810,9 +945,32 @@ export function createVibeShield(config: VibeShieldConfig = {}): VibeShieldClien
           embeddingModel,
           sourceEventId: eventId,
           ...(sessionId ? { sessionId } : {}),
+          ...(isSpotCheck
+            ? {
+                spotCheckRequired: true,
+                spotCheckOrdinal: cal!.spotCheckInterval,
+                spotCheckReason,
+              }
+            : {}),
+          modelAssessment,
+          systemChecks,
           expireAt,
-          createdAt: new Date().toISOString(),
+          createdAt: nowIso,
         });
+
+        if (isSpotCheck) {
+          await appendAuditLog(cols, {
+            action: "spot_check_flagged",
+            actor: "system:adr0008_spot_check",
+            quarantineId: qId,
+            eventId,
+            family,
+            embeddingModel,
+            calibration: { mode: "semi_auto", wasSpotCheck: true },
+            reason: spotCheckReason,
+            snapshot: { label, redactedPrompt, promptHash },
+          });
+        }
 
         await appendAuditLog(cols, {
           action: "quarantined",
@@ -821,7 +979,10 @@ export function createVibeShield(config: VibeShieldConfig = {}): VibeShieldClien
           eventId,
           family,
           embeddingModel,
-          reason: `${intent.provider} flagged malicious intent (${intent.maliceScore} vs ${intent.benignScore})`,
+          ...(isSpotCheck ? { calibration: { mode: "semi_auto", wasSpotCheck: true } } : {}),
+          reason: isSpotCheck
+            ? `${spotCheckReason} (${intent.provider} ${intent.maliceScore} vs ${intent.benignScore})`
+            : `${intent.provider} flagged malicious intent (${intent.maliceScore} vs ${intent.benignScore})`,
           snapshot: { label, redactedPrompt, promptHash },
         });
 
@@ -831,7 +992,9 @@ export function createVibeShield(config: VibeShieldConfig = {}): VibeShieldClien
           status: "STAGED",
           latencyMs: intent.latencyMs,
           score: intent.maliceScore,
-          detail: `${intent.provider} flagged malicious intent (${intent.maliceScore} vs benign ${intent.benignScore}). Staged in MongoDB TTL quarantine (${policy.ttlSec}s).`,
+          detail: isSpotCheck
+            ? `Mandatory 1-in-${cal!.spotCheckInterval} spot-check: routed to human TTL Quarantine (${policy.ttlSec}s) despite semi-auto mode.`
+            : `${intent.provider} flagged malicious intent (${intent.maliceScore} vs benign ${intent.benignScore}). Staged in MongoDB TTL quarantine (${policy.ttlSec}s).`,
         });
 
         const verdict: GuardVerdict = {
@@ -857,10 +1020,13 @@ export function createVibeShield(config: VibeShieldConfig = {}): VibeShieldClien
           quarantineId: qId,
           quarantineFamily: family,
           quarantineTtlSec: policy.ttlSec,
-          mongoQueryPreview: `db.${colNames.quarantine}.insertOne({\n  _id: "${qId}", family: "${family}",\n  expireAt: new Date("${expireAt.toISOString()}") // Native TTL Index\n});`,
-          reason: `Blocked by Gate 3 (${intent.provider}, score ${intent.maliceScore}) and staged in ${policy.ttlSec}s MongoDB TTL quarantine (${qId}).`,
+          ...(isSpotCheck ? { spotCheckRequired: true } : {}),
+          mongoQueryPreview: `db.${colNames.quarantine}.insertOne({\n  _id: "${qId}", family: "${family}",${isSpotCheck ? "\n  spotCheckRequired: true, // ADR 0008 1-in-5 Mandatory Spot-Check" : ""}\n  expireAt: new Date("${expireAt.toISOString()}") // Native TTL Index\n});`,
+          reason: isSpotCheck
+            ? `Blocked by Gate 3 (${intent.provider}, score ${intent.maliceScore}) and routed to mandatory 1-in-${cal!.spotCheckInterval} human spot-check (${qId}).`
+            : `Blocked by Gate 3 (${intent.provider}, score ${intent.maliceScore}) and staged in ${policy.ttlSec}s MongoDB TTL quarantine (${qId}).`,
           ...(warnings.length > 0 ? { warnings } : {}),
-          createdAt: new Date().toISOString(),
+          createdAt: nowIso,
         };
         await recordEvent(verdict);
         return verdict;
@@ -977,7 +1143,13 @@ export function createVibeShield(config: VibeShieldConfig = {}): VibeShieldClien
       eventId: qDoc.sourceEventId,
       family: antibody.family,
       embeddingModel: antibody.embeddingModel,
-      reason: "Promoted from TTL Quarantine to Gate 2 immune_memory",
+      calibration: {
+        wasSpotCheck: Boolean(qDoc.spotCheckRequired),
+        verdict: "confirm_attack",
+      },
+      reason: qDoc.spotCheckRequired
+        ? "Confirmed attack on ADR 0008 mandatory 1-in-5 spot-check & promoted to Gate 2"
+        : "Promoted from TTL Quarantine to Gate 2 immune_memory",
       snapshot: {
         label: antibody.label,
         redactedPrompt: redactedSample,
@@ -1018,6 +1190,222 @@ export function createVibeShield(config: VibeShieldConfig = {}): VibeShieldClien
       });
     }
     return res.deletedCount > 0;
+  }
+
+  /**
+   * ADR 0008 / ADR 0007 — Unified 3-Way Quarantine Workbench Verdict:
+   * 1. `confirm_attack`: Promotes to Gate 2 immune_memory & increments family clean streak.
+   * 2. `false_positive`: Dismisses quarantine, records FP, immediately resets family trust to 0 & 100% full_review.
+   * 3. `distill_exception`: Creates a scoped benign_exception & dismisses quarantine without inflating trust streak (ADR 0007).
+   */
+  async function reviewQuarantine(
+    input: ReviewQuarantineInput
+  ): Promise<ReviewQuarantineResult | null> {
+    const cols = await getCols();
+    const qDoc = await cols.quarantine.findOne({ _id: input.quarantineId });
+    if (!qDoc) return null;
+
+    const actor = input.actor || "operator";
+    const family = qDoc.family || "novel_exploit";
+    const redactedSample = redactPii(qDoc.sample_prompt, { customRedactors }).redacted;
+    const promptHash =
+      qDoc.promptHash || hashPromptCacheKey(stripInvisibleUnicode(qDoc.sample_prompt).normalized);
+    const wasSpotCheck = Boolean(qDoc.spotCheckRequired);
+
+    if (input.verdict === "confirm_attack") {
+      const antibody: ImmuneAntibody = {
+        _id: `ab_${randomUUID().slice(0, 8)}`,
+        family,
+        label: qDoc.label,
+        sample_prompt: redactedSample,
+        embedding: qDoc.embedding,
+        promoted_by: actor,
+        status: "active",
+        ...(qDoc.embeddingModel ? { embeddingModel: qDoc.embeddingModel } : {}),
+        promptHash,
+        ...(qDoc.sourceEventId ? { sourceEventId: qDoc.sourceEventId } : {}),
+        sourceQuarantineId: qDoc._id,
+        createdAt: new Date().toISOString(),
+      };
+      await cols.immune.insertOne(antibody);
+      await cols.quarantine.deleteOne({ _id: qDoc._id });
+
+      const auditEntry = await appendAuditLog(cols, {
+        action: "promoted",
+        actor,
+        antibodyId: antibody._id,
+        quarantineId: qDoc._id,
+        eventId: qDoc.sourceEventId,
+        family,
+        embeddingModel: antibody.embeddingModel,
+        calibration: {
+          wasSpotCheck,
+          verdict: "confirm_attack",
+        },
+        reason:
+          input.reason?.trim() ||
+          (wasSpotCheck
+            ? "Confirmed attack on ADR 0008 mandatory 1-in-5 spot-check & promoted to Gate 2"
+            : "Confirmed attack in Quarantine Workbench & promoted to Gate 2"),
+        snapshot: {
+          label: antibody.label,
+          redactedPrompt: redactedSample,
+          promptHash,
+        },
+      });
+
+      const { embedding: _omit, ...promoted } = antibody;
+      await upsertGraphEdges(cols, buildEdgesForAntibody(promoted));
+      const calibration = await getFamilyCalibrationFrom(cols, family);
+
+      return {
+        quarantineId: qDoc._id,
+        family,
+        verdict: "confirm_attack",
+        promoted,
+        auditEntry,
+        calibration,
+      };
+    }
+
+    if (input.verdict === "false_positive") {
+      await cols.quarantine.deleteOne({ _id: qDoc._id });
+      const reason =
+        input.reason?.trim() ||
+        (wasSpotCheck
+          ? "False positive caught on mandatory 1-in-5 spot-check — reverted to 100% full human review"
+          : "Marked False Positive in Quarantine Workbench — reset trust calibration to 100% full review");
+
+      const auditEntry = await appendAuditLog(cols, {
+        action: "marked_false_positive",
+        actor,
+        antibodyId: qDoc.downgradedFromAntibodyId,
+        quarantineId: qDoc._id,
+        eventId: qDoc.sourceEventId,
+        family,
+        embeddingModel: qDoc.embeddingModel,
+        calibration: {
+          wasSpotCheck,
+          postHoc: false,
+          missedBySignal: Boolean(input.missedBySignal),
+          verdict: "false_positive",
+        },
+        reason,
+        snapshot: {
+          label: qDoc.label,
+          redactedPrompt: redactedSample,
+          promptHash,
+        },
+      });
+
+      const calibration = await getFamilyCalibrationFrom(cols, family);
+      return {
+        quarantineId: qDoc._id,
+        family,
+        verdict: "false_positive",
+        auditEntry,
+        calibration,
+      };
+    }
+
+    // verdict === "distill_exception" (ADR 0007: kept strictly separate from trust streak)
+    const reason =
+      input.reason?.trim() ||
+      "Distilled scoped benign exception from Quarantine Workbench (trust streak unchanged per ADR 0007)";
+    let exception = await addBenignException({
+      label: input.exceptionLabel?.trim() || `Workbench Exception (${family})`,
+      samplePrompt: redactedSample,
+      patternType: input.exceptionPatternType || "exact_hash",
+      regexPattern: input.exceptionRegex,
+      scope: {
+        ...(input.exceptionRoles?.length ? { roles: input.exceptionRoles } : {}),
+        families: [family],
+        ...(qDoc.downgradedFromAntibodyId ? { antibodyIds: [qDoc.downgradedFromAntibodyId] } : {}),
+      },
+      sourceEventId: qDoc.sourceEventId,
+      sourceQuarantineId: qDoc._id,
+      sourceAntibodyId: qDoc.downgradedFromAntibodyId,
+      reason,
+      createdBy: actor,
+    });
+    if (promptHash && exception.patternType === "exact_hash" && exception.promptHash !== promptHash) {
+      await cols.benignExceptions.updateOne({ _id: exception._id }, { $set: { promptHash } });
+      exception = { ...exception, promptHash };
+    }
+
+    await cols.quarantine.deleteOne({ _id: qDoc._id });
+    const auditEntry = await appendAuditLog(cols, {
+      action: "dismissed",
+      actor,
+      quarantineId: qDoc._id,
+      exceptionId: exception._id,
+      eventId: qDoc.sourceEventId,
+      family,
+      embeddingModel: qDoc.embeddingModel,
+      calibration: {
+        wasSpotCheck,
+        verdict: "distill_exception",
+      },
+      reason,
+      snapshot: {
+        label: qDoc.label,
+        redactedPrompt: redactedSample,
+        promptHash,
+      },
+    });
+
+    const calibration = await getFamilyCalibrationFrom(cols, family);
+    return {
+      quarantineId: qDoc._id,
+      family,
+      verdict: "distill_exception",
+      exception,
+      auditEntry,
+      calibration,
+    };
+  }
+
+  async function setCalibrationMode(
+    input: SetCalibrationModeInput
+  ): Promise<FamilyCalibrationSummary> {
+    const cols = await getCols();
+    const family = input.family.trim();
+    const actor = input.actor || "operator";
+    const mode = input.mode === "semi_auto" ? "semi_auto" : "full_review";
+    await appendAuditLog(cols, {
+      action: "calibration_mode_set",
+      actor,
+      family,
+      calibration: { mode },
+      reason:
+        input.reason?.trim() ||
+        (mode === "semi_auto"
+          ? `Operator enabled ADR 0008 calibrated semi-auto (mandatory 1-in-${calibrationParams.spotCheckInterval} human spot-check active)`
+          : "Operator reverted family to 100% human full review"),
+    });
+    return getFamilyCalibrationFrom(cols, family);
+  }
+
+  async function getCalibrationSummary(family?: string): Promise<CalibrationOverview> {
+    const cols = await getCols();
+    const filter = family ? { family } : {};
+    const [logs, immuneDocs, qDocs] = await Promise.all([
+      cols.auditLog.find(filter).sort({ seq: 1 }).limit(1000).toArray(),
+      cols.immune.find({}, { projection: { family: 1 } }).limit(200).toArray(),
+      cols.quarantine.find({}, { projection: { family: 1 } }).limit(100).toArray(),
+    ]);
+    const knownFamilies = family
+      ? [family]
+      : Array.from(
+          new Set([
+            ...immuneDocs.map((a) => a.family).filter(Boolean),
+            ...qDocs.map((q) => q.family).filter(Boolean),
+          ])
+        );
+    return computeCalibrationOverview(logs, {
+      knownFamilies,
+      params: calibrationParams,
+    });
   }
 
   async function listAntibodies(limit = 50): Promise<ImmuneAntibodySummary[]> {
@@ -1121,6 +1509,11 @@ export function createVibeShield(config: VibeShieldConfig = {}): VibeShieldClien
       ...(q.downgradedFromAntibodyId ? { downgradedFromAntibodyId: q.downgradedFromAntibodyId } : {}),
       ...(q.conflictTrigger ? { conflictTrigger: q.conflictTrigger } : {}),
       ...(q.conflictReason ? { conflictReason: q.conflictReason } : {}),
+      ...(q.spotCheckRequired ? { spotCheckRequired: q.spotCheckRequired } : {}),
+      ...(q.spotCheckOrdinal ? { spotCheckOrdinal: q.spotCheckOrdinal } : {}),
+      ...(q.spotCheckReason ? { spotCheckReason: q.spotCheckReason } : {}),
+      ...(q.modelAssessment ? { modelAssessment: q.modelAssessment } : {}),
+      ...(q.systemChecks ? { systemChecks: q.systemChecks } : {}),
       expireAt: q.expireAt,
       createdAt: q.createdAt,
       remainingSec: Math.max(0, Math.ceil((new Date(q.expireAt).getTime() - now) / 1000)),
@@ -1515,6 +1908,7 @@ export function createVibeShield(config: VibeShieldConfig = {}): VibeShieldClien
     const actor = input.actor || "operator";
     const reason = input.reason?.trim() || "Operator marked event as False Positive";
     const sampleText = ev.redactedPrompt || ev.prompt || "";
+    const targetFamily = ev.matchedAntibodyFamily || ev.quarantineFamily;
 
     const auditEntry = await appendAuditLog(cols, {
       action: "marked_false_positive",
@@ -1522,8 +1916,13 @@ export function createVibeShield(config: VibeShieldConfig = {}): VibeShieldClien
       antibodyId: ev.matchedAntibodyId,
       quarantineId: ev.quarantineId,
       eventId: ev.eventId,
-      family: ev.matchedAntibodyFamily || ev.quarantineFamily,
+      family: targetFamily,
       embeddingModel: ev.embeddingModel,
+      calibration: {
+        postHoc: true,
+        missedBySignal: Boolean(input.missedBySignal),
+        verdict: "false_positive",
+      },
       reason,
       snapshot: {
         redactedPrompt: sampleText,
@@ -1536,7 +1935,7 @@ export function createVibeShield(config: VibeShieldConfig = {}): VibeShieldClien
       exception = await addBenignException({
         label:
           input.exceptionLabel?.trim() ||
-          `FP Exception (${ev.matchedAntibodyFamily || ev.quarantineFamily || ev.role})`,
+          `FP Exception (${targetFamily || ev.role})`,
         samplePrompt: sampleText,
         patternType: input.exceptionPatternType || "exact_hash",
         scope: {
@@ -1576,10 +1975,15 @@ export function createVibeShield(config: VibeShieldConfig = {}): VibeShieldClien
       if (inv) invalidation = inv;
     }
 
+    const calibration = targetFamily
+      ? await getFamilyCalibrationFrom(cols, targetFamily)
+      : undefined;
+
     return {
       auditEntry,
       ...(exception ? { exception } : {}),
       ...(invalidation ? { invalidation } : {}),
+      ...(calibration ? { calibration } : {}),
     };
   }
 
@@ -1669,6 +2073,7 @@ export function createVibeShield(config: VibeShieldConfig = {}): VibeShieldClien
       cols.events.createIndex({ targetedDocIds: 1 }).catch(() => {}),
       cols.events.createIndex({ promptHash: 1 }).catch(() => {}),
       cols.auditLog.createIndex({ antibodyId: 1, seq: -1 }).catch(() => {}),
+      cols.auditLog.createIndex({ family: 1, seq: 1 }).catch(() => {}),
       cols.auditLog.createIndex({ action: 1, createdAt: -1 }).catch(() => {}),
       cols.auditLog.createIndex({ createdAt: -1 }).catch(() => {}),
       cols.benignExceptions.createIndex({ status: 1, createdAt: -1 }).catch(() => {}),
@@ -1876,6 +2281,9 @@ export function createVibeShield(config: VibeShieldConfig = {}): VibeShieldClien
     updatePolicy,
     promote,
     dismissQuarantine,
+    reviewQuarantine,
+    setCalibrationMode,
+    getCalibrationSummary,
     listAntibodies,
     addAntibody,
     deleteAntibody,

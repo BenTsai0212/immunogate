@@ -56,6 +56,22 @@ export interface QuarantinePattern {
   downgradedFromAntibodyId?: string;
   conflictTrigger?: "false_positive" | "model_drift" | "manual";
   conflictReason?: string;
+  spotCheckRequired?: boolean;
+  spotCheckOrdinal?: number;
+  spotCheckReason?: string;
+  modelAssessment?: {
+    provider: string;
+    maliceScore: number;
+    benignScore: number;
+    inferredFamily: string;
+  };
+  systemChecks?: {
+    rbacEnabled: boolean;
+    sanitizedInvisibleChars: number;
+    flaggedChunkCount: number;
+    piiRedactionCount: number;
+    matchedExceptionId?: string;
+  };
   expireAt: Date;
   createdAt: string;
 }
@@ -154,6 +170,13 @@ export interface AuditLogItem {
   family?: string;
   embeddingModel?: string;
   reason?: string;
+  calibration?: {
+    mode?: "full_review" | "semi_auto";
+    wasSpotCheck?: boolean;
+    postHoc?: boolean;
+    missedBySignal?: boolean;
+    verdict?: "confirm_attack" | "false_positive" | "distill_exception";
+  };
   snapshot?: {
     label?: string;
     redactedPrompt?: string;
