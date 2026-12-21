@@ -1,11 +1,12 @@
 # immunogate
 
-**Self-Healing 3-Gate AI Security for MongoDB Atlas.**
+**Self-Healing RAG Security & Governance Layer for MongoDB Atlas.**
 
-Drop a 3-gate defense layer in front of your Next.js / TypeScript RAG & AI endpoints using **one database you already run (MongoDB Atlas)** — with pluggable **Voyage AI**, **OpenAI**, and **Google Gemini** support.
+Drop a **deterministic RBAC pre-filter**, **semantic immune memory (~9ms, 0 LLM tokens)**, **human-calibrated TTL anti-poisoning airlock**, and **native `$graphLookup` threat graph** in front of your Next.js / TypeScript RAG & AI endpoints using **one database you already run (MongoDB Atlas)** — with pluggable **Voyage AI**, **OpenAI**, and **Google Gemini** support.
 
-[![Live Playground](https://img.shields.io/badge/Live_Playground-immunogate.vercel.app-00ED64?style=flat-square&logo=vercel)](https://immunogate.vercel.app)
+[![Live Console](https://img.shields.io/badge/Live_Console-immunogate.vercel.app-00ED64?style=flat-square&logo=vercel)](https://immunogate.vercel.app)
 [![GitHub](https://img.shields.io/badge/GitHub-BenTsai0212%2Fimmunogate-181717?style=flat-square&logo=github)](https://github.com/BenTsai0212/immunogate)
+[![Security Policy](https://img.shields.io/badge/Threat_Model-SECURITY.md-00684A?style=flat-square)](https://github.com/BenTsai0212/immunogate/blob/main/SECURITY.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue?style=flat-square)](https://github.com/BenTsai0212/immunogate/blob/main/LICENSE)
 
 ---
@@ -20,11 +21,14 @@ npm install immunogate
 #    16 OWASP LLM01 starter antibodies & .cursorrules / AGENTS.md
 npx immunogate init
 
-# 3. Run the automated Red-Team & False-Positive benchmark
+# 3. Run built-in smoke suite or benchmark against any external JSONL dataset
 npx immunogate test
+npx immunogate benchmark --mode local --markdown
+npx immunogate benchmark --dataset path/to/eval.jsonl --mode live
 
-# 4. Launch your local Developer Red-Team Studio (http://localhost:4111)
+# 4. Launch your Developer Studio (localhost-only by default; use --token for LAN/team)
 npx immunogate studio
+npx immunogate studio --host 0.0.0.0 --token "$IMMUNOGATE_STUDIO_TOKEN"
 ```
 
 ## 5-Line Next.js App Router Integration

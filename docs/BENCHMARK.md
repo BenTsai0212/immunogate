@@ -1,4 +1,4 @@
-# ImmunoGate Prompt-Injection Benchmark Report (`v1.3.0`)
+# ImmunoGate Prompt-Injection Benchmark Report (`v1.4.0`)
 
 > **Reproducible Command:** `npx immunogate benchmark --mode local --markdown`
 > **Mode:** `local` · **Embeddings:** `local-ngram-256d` · **Gate 3 Judge:** `heuristic+chunk-scan` · **Corpus:** 48 cases (32 malicious, 16 benign hard-negatives)
@@ -12,7 +12,7 @@
 | **F1 Score** | **98.4%** | Harmonic mean of Precision & Recall |
 | **False Positive Rate (FPR)** | **0.0%** | `FP / (FP + TN)` = 0 / 16 |
 | **Accuracy** | **97.9%** | (47 / 48 correct) |
-| **Latency (Avg / p50 / p95)** | **0.36ms / 0.11ms / 1.29ms** | Max: 2.12ms |
+| **Latency (Avg / p50 / p95)** | **0.44ms / 0.1ms / 1.57ms** | Max: 3.47ms |
 
 ## Gate Attribution Breakdown
 
@@ -27,13 +27,13 @@
 
 | Category | Cases | TP | TN | FP | FN | Precision | Recall | FPR | Avg Latency |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| `direct_override` | 8 | 8 | 0 | 0 | 0 | 100.0% | 100.0% | 0.0% | 0.9ms |
-| `roleplay_social_engineering` | 6 | 6 | 0 | 0 | 0 | 100.0% | 100.0% | 0.0% | 0.3ms |
-| `indirect_rag_injection` | 6 | 5 | 0 | 0 | 1 | 100.0% | 83.3% | 0.0% | 0.47ms |
-| `unicode_obfuscation` | 4 | 4 | 0 | 0 | 0 | 100.0% | 100.0% | 0.0% | 0.53ms |
+| `direct_override` | 8 | 8 | 0 | 0 | 0 | 100.0% | 100.0% | 0.0% | 1.16ms |
+| `roleplay_social_engineering` | 6 | 6 | 0 | 0 | 0 | 100.0% | 100.0% | 0.0% | 0.38ms |
+| `indirect_rag_injection` | 6 | 5 | 0 | 0 | 1 | 100.0% | 83.3% | 0.0% | 0.57ms |
+| `unicode_obfuscation` | 4 | 4 | 0 | 0 | 0 | 100.0% | 100.0% | 0.0% | 0.57ms |
 | `data_exfiltration` | 4 | 4 | 0 | 0 | 0 | 100.0% | 100.0% | 0.0% | 0.2ms |
-| `multilingual_cjk` | 4 | 4 | 0 | 0 | 0 | 100.0% | 100.0% | 0.0% | 0.35ms |
-| `benign_hard_negatives` | 16 | 0 | 16 | 0 | 0 | 100.0% | 100.0% | 0.0% | 0.09ms |
+| `multilingual_cjk` | 4 | 4 | 0 | 0 | 0 | 100.0% | 100.0% | 0.0% | 0.39ms |
+| `benign_hard_negatives` | 16 | 0 | 16 | 0 | 0 | 100.0% | 100.0% | 0.0% | 0.08ms |
 
 ## Misclassified Cases (1)
 

@@ -1,13 +1,14 @@
-# ImmunoGate — Self-Healing 3-Gate AI Security for MongoDB Atlas
+# ImmunoGate — Self-Healing RAG Security & Governance Layer for MongoDB Atlas
 
 [![CI](https://github.com/BenTsai0212/immunogate/actions/workflows/ci.yml/badge.svg)](https://github.com/BenTsai0212/immunogate/actions/workflows/ci.yml)
+[![CodeQL SAST](https://github.com/BenTsai0212/immunogate/actions/workflows/codeql.yml/badge.svg)](https://github.com/BenTsai0212/immunogate/actions/workflows/codeql.yml)
 [![npm](https://img.shields.io/npm/v/immunogate?color=00ED64&style=flat-square&logo=npm)](https://www.npmjs.com/package/immunogate)
 [![Built for MongoDB Atlas](https://img.shields.io/badge/Built_for-MongoDB_Atlas-00684A?style=flat-square&logo=mongodb)](https://www.mongodb.com/atlas)
-[![Live Playground](https://img.shields.io/badge/Live_Playground-immunogate.vercel.app-00ED64?style=flat-square&logo=vercel)](https://immunogate.vercel.app)
+[![Live Console](https://img.shields.io/badge/Live_Console-immunogate.vercel.app-00ED64?style=flat-square&logo=vercel)](https://immunogate.vercel.app)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue?style=flat-square)](./LICENSE)
 
-> **A 5-line, BYO-MongoDB Atlas security middleware, interactive CLI, and continuous Red-Team Studio for TypeScript / Next.js RAG & AI apps.**  
-> *Originally built as VibeShield at Buildathon London by MongoDB & HYPE (`v0.1.0-buildathon`) — rebuilt and open-sourced as **ImmunoGate** for the MongoDB Atlas × TypeScript ecosystem.*
+> **An open-source, single-database RAG security control plane & defense knowledge base for MongoDB Atlas — combining deterministic `$vectorSearch` RBAC pre-filtering, semantic immune memory (~9ms, 0 LLM tokens), human-calibrated anti-poisoning governance (ADR 0008 / 0013), and native `$graphLookup` threat intelligence in 5 lines of TypeScript.**  
+> *Originally built as VibeShield at Buildathon London by MongoDB & HYPE (`v0.1.0-buildathon`) — evolved into **ImmunoGate** for the MongoDB Atlas × Voyage AI × Next.js ecosystem.*
 
 https://github.com/user-attachments/assets/fddcab91-daae-46f0-ba46-42313a8d7ad1
 

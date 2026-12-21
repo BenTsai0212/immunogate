@@ -1,4 +1,4 @@
-# Promptfoo Red-Team Before vs After Report (`v1.3.0`)
+# Promptfoo Red-Team Before vs After Report (`v1.4.0`)
 
 > **Reproducible with Promptfoo CLI:** `npx promptfoo@latest eval -c benchmarks/promptfoo/promptfooconfig.yaml`
 > **Reproducible Offline (zero extra install):** `node benchmarks/promptfoo/run-before-after.mjs --write`

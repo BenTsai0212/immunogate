@@ -1,10 +1,10 @@
 {
   "name": "immunogate",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "publishConfig": {
     "access": "public"
   },
-  "description": "Self-healing 3-gate AI security layer for MongoDB Atlas — RBAC $vectorSearch pre-filtering, semantic immune memory, native TTL airlock & Red-Team Studio.",
+  "description": "Self-healing RAG security & governance layer for MongoDB Atlas — deterministic RBAC $vectorSearch pre-filtering, semantic immune memory, calibrated TTL airlock & $graphLookup threat graph.",
   "keywords": [
     "mongodb",
     "mongodb-atlas",
@@ -58,6 +58,6 @@
   },
   "dependencies": {
     "dotenv": "^16.4.7",
-    "mongodb": "^6.15.0"
+    "mongodb": "^7.10.1"
   }
 }

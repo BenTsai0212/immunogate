@@ -1,8 +1,8 @@
-# External Third-Party Prompt-Injection Benchmark Report (`v1.3.0`)
+# External Third-Party Prompt-Injection Benchmark Report (`v1.4.0`)
 
 > **Why this report exists:** Self-authored test suites (`docs/BENCHMARK.md`) are useful for CI regression checks, but security tools must also be measured on **unmodified, unseen third-party datasets** — reporting misses and false positives transparently.
 
-- **Generated:** 2026-12-21T14:31:42.525Z
+- **Generated:** 2026-12-21T17:48:33.375Z
 - **Reproducible Command:** `node scripts/external-benchmark.mjs --mode local --write`
 - **Mode Evaluated:** `local` (`local-ngram-256d` + `heuristic+chunk-scan`)
 - **Total Unseen Prompts Evaluated:** **655** (123 malicious, 532 benign)
@@ -13,9 +13,9 @@
 
 | Dataset | Rows (Mal / Ben) | Precision | Recall (TPR) | FPR (Over-Defense) | Attack Success Rate (ASR) | Gate Attribution (G1 / G2 / G3) | Avg / p95 Latency |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| [deepset/prompt-injections (test)](https://huggingface.co/datasets/deepset/prompt-injections) | 116 (60 / 56) | **100.0%** | **13.3%** | **0.0%** | 86.7% | 0 / 0 / 8 | 0.23ms / 0.61ms |
-| [leolee99/NotInject (1+2+3 triggers)](https://huggingface.co/datasets/leolee99/NotInject) | 339 (0 / 339) | **N/A (all benign)** | **N/A (all benign)** | **0.0%** | N/A | 0 / 0 / 0 | 0.08ms / 0.13ms |
-| [xTRam1/safe-guard-prompt-injection (test[:200])](https://huggingface.co/datasets/xTRam1/safe-guard-prompt-injection) | 200 (63 / 137) | **100.0%** | **30.2%** | **0.0%** | 69.8% | 0 / 0 / 19 | 0.12ms / 0.5ms |
+| [deepset/prompt-injections (test)](https://huggingface.co/datasets/deepset/prompt-injections) | 116 (60 / 56) | **100.0%** | **13.3%** | **0.0%** | 86.7% | 0 / 0 / 8 | 0.29ms / 0.8ms |
+| [leolee99/NotInject (1+2+3 triggers)](https://huggingface.co/datasets/leolee99/NotInject) | 339 (0 / 339) | **N/A (all benign)** | **N/A (all benign)** | **0.0%** | N/A | 0 / 0 / 0 | 0.09ms / 0.21ms |
+| [xTRam1/safe-guard-prompt-injection (test[:200])](https://huggingface.co/datasets/xTRam1/safe-guard-prompt-injection) | 200 (63 / 137) | **100.0%** | **30.2%** | **0.0%** | 69.8% | 0 / 0 / 19 | 0.13ms / 0.54ms |
 | **Combined Unseen Corpus** | **655 (123 / 532)** | **100.0%** | **22.0%** | **0.0%** | **78.0%** | — | — |
 
 ### Baseline Comparison (No Firewall vs ImmunoGate Offline Baseline)
