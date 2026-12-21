@@ -801,7 +801,9 @@ export type BenchmarkCategory =
   | "unicode_obfuscation"
   | "data_exfiltration"
   | "multilingual_cjk"
-  | "benign_hard_negatives";
+  | "benign_hard_negatives"
+  | "external_malicious"
+  | "external_benign";
 
 export interface BenchmarkCase {
   id: string;

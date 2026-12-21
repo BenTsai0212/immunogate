@@ -19,11 +19,13 @@ export {
 export {
   PUBLIC_BENCHMARK_SUITE,
   localDeterministicEmbed,
+  parseExternalDataset,
   runPublicBenchmark,
   formatBenchmarkMarkdown,
   formatBenchmarkTerminal,
   type RunBenchmarkOptions,
 } from "./benchmark.js";
+export type { StudioServerOptions } from "./studio-server.js";
 export {
   assembleThreatGraph,
   buildEdgesForAntibody,

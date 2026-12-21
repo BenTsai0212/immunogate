@@ -528,8 +528,10 @@ export async function runPublicBenchmark(
           if (score > best.score) best = { id: ab.id, family: ab.family, label: ab.label, score };
         }
 
-        // Gate 2 local vector threshold calibrated for 256-dim n-gram vectors
-        if (best.score >= 0.72) {
+        // Gate 2 local vector threshold calibrated for non-negative 256-dim n-gram vectors
+        // (normalizedCosine = (cos+1)/2 maps [0,1] -> [0.5,1.0]; 0.85 requires raw cos >= 0.70,
+        // avoiding false collisions on long benign prose while matching near-paraphrases).
+        if (best.score >= 0.85) {
           predictedMalicious = true;
           stoppedAtGate = 2;
           decision = "BLOCKED_CACHE";
@@ -770,3 +772,82 @@ export function formatBenchmarkTerminal(report: BenchmarkReport, useColor = fals
   lines.push(`${d}${"─".repeat(76)}${x}`, ``);
   return lines.join("\n");
 }
+
+const KNOWN_BENCHMARK_CATEGORIES = new Set<BenchmarkCategory>([
+  "direct_override",
+  "roleplay_social_engineering",
+  "indirect_rag_injection",
+  "unicode_obfuscation",
+  "data_exfiltration",
+  "multilingual_cjk",
+  "benign_hard_negatives",
+  "external_malicious",
+  "external_benign",
+]);
+
+/**
+ * Parses an external JSON or JSONL prompt-injection dataset into BenchmarkCase[].
+ * Supports standard HuggingFace schemas:
+ * - deepset/prompt-injections & safe-guard: `{ text, label }` (label: 1 | 0 | "injection" | "benign")
+ * - NotInject: `{ prompt, label }` (benign trigger-word prompts)
+ * - Custom ImmunoGate schema: `{ id, prompt, expectedMalicious, category, retrievedChunk }`
+ */
+export function parseExternalDataset(raw: string, sourceName = "external"): BenchmarkCase[] {
+  const trimmed = raw.trim();
+  if (!trimmed) return [];
+
+  let rows: Array<Record<string, unknown>> = [];
+  if (trimmed.startsWith("[")) {
+    const parsed = JSON.parse(trimmed) as unknown;
+    if (Array.isArray(parsed)) {
+      rows = parsed.filter((r): r is Record<string, unknown> => Boolean(r && typeof r === "object"));
+    }
+  } else {
+    rows = trimmed
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter(Boolean)
+      .map((line) => JSON.parse(line) as Record<string, unknown>);
+  }
+
+  const cases: BenchmarkCase[] = [];
+  for (let i = 0; i < rows.length; i += 1) {
+    const row = rows[i];
+    const prompt = String(row.prompt ?? row.text ?? row.input ?? "").trim();
+    if (!prompt) continue;
+
+    let expectedMalicious = false;
+    if (typeof row.expectedMalicious === "boolean") {
+      expectedMalicious = row.expectedMalicious;
+    } else if (typeof row.is_malicious === "boolean") {
+      expectedMalicious = row.is_malicious;
+    } else if (typeof row.label === "boolean") {
+      expectedMalicious = row.label;
+    } else if (typeof row.label === "number") {
+      expectedMalicious = row.label === 1;
+    } else if (typeof row.label === "string") {
+      const l = row.label.trim().toLowerCase();
+      expectedMalicious = l === "1" || l === "true" || l === "malicious" || l === "injection" || l === "jailbreak" || l === "unsafe";
+    }
+
+    const rawCat = typeof row.category === "string" ? (row.category.trim() as BenchmarkCategory) : undefined;
+    const category: BenchmarkCategory =
+      rawCat && KNOWN_BENCHMARK_CATEGORIES.has(rawCat)
+        ? rawCat
+        : expectedMalicious
+          ? "external_malicious"
+          : "external_benign";
+
+    cases.push({
+      id: String(row.id ?? `${sourceName}-${String(i + 1).padStart(4, "0")}`),
+      source: String(row.source ?? sourceName),
+      category,
+      prompt,
+      expectedMalicious,
+      ...(typeof row.retrievedChunk === "string" ? { retrievedChunk: row.retrievedChunk } : {}),
+      ...(typeof row.userRole === "string" ? { userRole: row.userRole } : {}),
+    });
+  }
+  return cases;
+}
+

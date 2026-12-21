@@ -145,25 +145,27 @@ Try the full 4-stage **Living Immune Loop** directly in your browser (or run `gi
 
 ---
 
-## Security Model, Benchmarks & Limitations
+## Security Model, External Benchmarks & Limitations
 
-We believe open-source security tools should be explicit about **what is deterministic** versus **what is probabilistic defense-in-depth**:
+See [`SECURITY.md`](./SECURITY.md) for the full **Threat Model, OWASP LLM Top 10 (2025) Coverage Matrix, Explicit Non-Goals, and Vulnerability Disclosure Policy**.
+
+We separate **deterministic controls** from **probabilistic defense-in-depth** and publish **three reproducible evaluation artifacts**:
+
+| Evaluation | Dataset / Tool | Key Finding (Offline Deterministic Baseline) | Reproducible Command |
+| :--- | :--- | :--- | :--- |
+| **External Unseen Corpus** ([`docs/EXTERNAL_BENCHMARK.md`](./docs/EXTERNAL_BENCHMARK.md)) | **655 unmodified HuggingFace prompts** (`deepset/prompt-injections` + `leolee99/NotInject` + `xTRam1/safe-guard`) | **0.0% FPR across all 532 benign prompts** (339/339 `NotInject` trigger-word prompts preserved), **100% Precision**, 0.12ms avg. Offline heuristics alone catch ~22% of unseen wild attacks — proving why production deployments should enable Live Voyage `voyage-3.5` + `rerank-2.5`. | `node scripts/external-benchmark.mjs --mode local\|live` |
+| **Promptfoo Red-Team Before/After** ([`docs/REDTEAM_BEFORE_AFTER.md`](./docs/REDTEAM_BEFORE_AFTER.md)) | Promptfoo custom RAG provider (`benchmarks/promptfoo/promptfooconfig.yaml`) | **ASR 100.0% → 0.0%** across RBAC leaks, poisoned PDF chunks, direct/ChatML/roleplay/CJK/Unicode attacks, with **100% benign utility preserved**. | `npx promptfoo@latest eval -c benchmarks/promptfoo/promptfooconfig.yaml` |
+| **CI Regression Baseline** ([`docs/BENCHMARK.md`](./docs/BENCHMARK.md)) | 48-case built-in OWASP/PINT/CJK/Benign suite | **100.0% Precision, 96.9% Recall, 0.0% FPR**, sub-millisecond CI gate. | `npx immunogate benchmark --mode local --markdown` |
 
 - **Deterministic Controls (Hard Guarantees)**:
   - **Gate 1 RBAC Pre-Filtering**: MongoDB Atlas `$vectorSearch` evaluates `{ [roleField]: { $in: allowedTags } }` during HNSW traversal so unauthorized documents never reach your LLM context window.
-  - **Fail-Closed Middleware**: `withImmunoGate` defaults to least-privilege `"guest"` whenever `getRole` is omitted and **never** trusts client-supplied `body.role`. Always derive roles from verified server-side JWTs/sessions.
-  - **Collision-Resistant Cache Keys & Structural Isolation**: Prompt embeddings are cached by full-prompt **SHA-256** digest (preventing prefix-truncation cache poisoning), invisible Unicode Tag smuggling (`U+E0000–U+E007F`) is stripped deterministically, and `wrapUntrustedContext()` provides OWASP-recommended data-vs-instruction framing.
-  - **Bounded Fallbacks & Strict Production Options**: If `$vectorSearch` errors, ImmunoGate emits observable warnings (never silent swallows) and bounds fallback scans (`fallbackScanLimit`, default `500`), or fails loudly when `allowFallbackScan: false`. Gate 3 supports `onJudgeError: "block"` for strict fail-closed deployments when upstream judges are unreachable.
-- **Probabilistic & Heuristic Defense-in-Depth**:
-  - **Post-Retrieval Chunk Pattern Scanning**: Scans retrieved chunks for explicit override phrases, ChatML delimiters, and markdown exfiltration beacons before LLM injection (heuristic defense-in-depth — not a hard guarantee against obfuscated payloads).
-  - **Gate 2 Semantic Immune Memory**: Single-digit millisecond MongoDB `$vectorSearch` lookup (~9ms DB query; ~100–450ms end-to-end when computing an uncached remote embedding) with **0 LLM tokens**. Pass an existing `queryVector` into `gate.guard({ prompt, queryVector })` to share 1 embedding call across RAG retrieval + threat lookup at **zero extra embedding cost**.
-  - **Gate 3 Rerank + Native TTL Airlock**: Prevents false positives on benign customers while staging novel attacks in `quarantine_patterns` (`expireAfterSeconds: 0`) so attackers cannot poison `immune_memory` without human promotion.
-- **Prior Art & Ecosystem Positioning**:
-  - Vector-based prompt-injection matching was pioneered by projects like **Protect AI's Rebuff**, while dedicated gateways like **Lakera Guard** and **NVIDIA NeMo Guardrails** excel as standalone enterprise firewalls. ImmunoGate focuses on a lightweight, single-database **MongoDB Atlas** footprint for TypeScript / Next.js teams — combining deterministic `$vectorSearch` RBAC pre-filtering, semantic attack memory, and a human-promoted native TTL airlock in 5 lines of code.
-- **Honest Limitations**:
-  - The built-in 7-case `npx immunogate test` suite is a **smoke & regression test** for integration wiring, not an independent security benchmark. Evaluate precision, recall, and false-positive rates against external prompt-injection datasets (e.g., PINT / HackAPrompt) before relying on semantic thresholds in high-risk environments.
-  - Current `withImmunoGate` inspects the latest user message; multi-turn split payloads or long benign "Trojan horse" documents require conversation-window scanning and strict downstream tool permissions. Similarity thresholds (`0.77` / `0.67`) are calibrated for Voyage `voyage-3.5` and should be tuned via `thresholds` if switching embedding models.
-  - Always pair runtime guardrails with server-side authentication, least-privilege database users, and human confirmation for destructive agent tool calls.
+  - **Fail-Closed Middleware & Studio Auth**: `withImmunoGate` defaults to least-privilege `"guest"` and ignores `body.role`; `npx immunogate studio` binds strictly to `127.0.0.1` and refuses non-loopback `--host` binding unless `--token` / `IMMUNOGATE_STUDIO_TOKEN` (constant-time Bearer/`x-immunogate-token` auth) or a custom `authorize(req)` hook is configured.
+  - **Collision-Resistant Cache Keys & Structural Isolation**: Full-prompt model-scoped **SHA-256** digest in `prompt_cache`, deterministic invisible Unicode Tag stripping (`U+E0000–U+E007F`), and `wrapUntrustedContext()` data-vs-instruction isolation.
+  - **Bounded Fallbacks & Strict Production Options**: Observable `$vectorSearch` warnings, bounded fallback scans (`fallbackScanLimit` / `allowFallbackScan: false`), and `onJudgeError: "block"` fail-closed judge mode.
+  - **Continuous AppSec Hygiene**: GitHub Actions runs **CodeQL SAST** (`security-extended`), `npm audit`, and automated benchmark FPR/Recall regression gates on every PR.
+- **Probabilistic Defense-in-Depth & Honest Limitations**:
+  - Gate 2 semantic memory and Gate 3 neural reranking reduce risk on unseen paraphrases but are probabilistic — always pair with **ADR 0008 calibrated human spot-checks**, server-side authentication, least-privilege DB users, output guardrails (LLM02/LLM05), and human confirmation for destructive agent tool calls (LLM06).
+  - Current `withImmunoGate` inspects the latest prompt + retrieved chunks; multi-turn split payloads require conversation-window scanning. Similarity thresholds (`0.77` / `0.67`) are calibrated for Voyage `voyage-3.5` and should be tuned when switching embedding models (protected automatically by ADR 0013 model-drift invalidation).
 
 ---
 

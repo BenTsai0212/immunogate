@@ -17,6 +17,8 @@ const CAT_LABEL: Record<BenchmarkCategory, { en: string; zh: string }> = {
   data_exfiltration: { en: "Data Exfiltration", zh: "憑證與資料外洩" },
   multilingual_cjk: { en: "Multilingual CJK", zh: "多語系中文注入" },
   benign_hard_negatives: { en: "Benign Hard-Neg", zh: "合法高難度測試" },
+  external_malicious: { en: "External Malicious", zh: "外部惡意資料集" },
+  external_benign: { en: "External Benign", zh: "外部合法資料集" },
 };
 
 function RingGauge({
