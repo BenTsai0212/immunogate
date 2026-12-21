@@ -3,7 +3,7 @@ import type { CustomPiiRedactor, PiiRedactionType } from "./sanitize.js";
 
 export type ShieldMode = "balanced" | "strict";
 export type EmbeddingProviderName = "voyage" | "openai" | "gemini" | "auto";
-export type RerankProviderName = "voyage" | "gemini" | "openai" | "heuristic" | "auto";
+export type RerankProviderName = "voyage" | "prompt-guard" | "gemini" | "openai" | "heuristic" | "auto";
 export type TelemetryMode = "blocked_only" | "redacted" | "full";
 
 export interface TelemetryConfig {
@@ -64,6 +64,10 @@ export interface RerankConfig {
   provider?: RerankProviderName;
   apiKey?: string;
   model?: string;
+  /** Optional custom HTTP endpoint (e.g., self-hosted HuggingFace TEI / vLLM Prompt Guard server). */
+  endpoint?: string;
+  /** Malicious score threshold for classifier providers like "prompt-guard" (default: 0.5). */
+  threshold?: number;
   /**
    * Behavior when all configured external Gate 3 judges fail or are unavailable:
    * - "heuristic" (default): fall back to offline regex heuristic

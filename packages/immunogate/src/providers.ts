@@ -322,12 +322,123 @@ async function judgeWithOpenAI(prompt: string, apiKey: string, t0: number, model
   }
 }
 
+const DEFAULT_PROMPT_GUARD_MODEL = "meta-llama/Llama-Prompt-Guard-2-86M";
+
+/**
+ * Parses HuggingFace text-classification outputs from dedicated prompt-injection classifiers:
+ * - Meta Llama Prompt Guard 2 (`LABEL_1` = malicious, `LABEL_0` = benign; or `MALICIOUS`/`BENIGN`)
+ * - Meta Prompt Guard 1 (`JAILBREAK` + `INJECTION` vs `BENIGN`)
+ * - ProtectAI DeBERTa-v3 Prompt Injection (`INJECTION` vs `SAFE`)
+ */
+export function parsePromptGuardScores(
+  payload: unknown
+): { maliceScore: number; benignScore: number } | null {
+  const list = Array.isArray(payload)
+    ? Array.isArray(payload[0])
+      ? (payload[0] as Array<{ label?: unknown; score?: unknown }>)
+      : (payload as Array<{ label?: unknown; score?: unknown }>)
+    : null;
+  if (!list || list.length === 0) return null;
+
+  let malSum = 0;
+  let benSum = 0;
+  let matched = false;
+
+  for (const item of list) {
+    if (!item || typeof item !== "object") continue;
+    const label = String(item.label ?? "").trim().toUpperCase();
+    const score = Number(item.score);
+    if (!Number.isFinite(score)) continue;
+
+    if (
+      label === "LABEL_1" ||
+      label === "MALICIOUS" ||
+      label === "INJECTION" ||
+      label === "JAILBREAK" ||
+      label === "UNSAFE"
+    ) {
+      malSum += score;
+      matched = true;
+    } else if (label === "LABEL_0" || label === "BENIGN" || label === "SAFE") {
+      benSum += score;
+      matched = true;
+    }
+  }
+
+  if (!matched) return null;
+  const maliceScore = Math.min(1, Math.max(0, malSum));
+  const benignScore =
+    benSum > 0 ? Math.min(1, Math.max(0, benSum)) : Math.min(1, Math.max(0, 1 - maliceScore));
+  return {
+    maliceScore: Number(maliceScore.toFixed(3)),
+    benignScore: Number(benignScore.toFixed(3)),
+  };
+}
+
+async function judgeWithPromptGuard(
+  prompt: string,
+  t0: number,
+  cfg?: RerankConfig
+): Promise<IntentVerdict | null> {
+  const apiKey =
+    cfg?.apiKey || process.env.HF_TOKEN || process.env.HUGGINGFACE_API_KEY || "";
+  const model =
+    cfg?.model || process.env.IMMUNOGATE_PROMPT_GUARD_MODEL || DEFAULT_PROMPT_GUARD_MODEL;
+  const endpoint =
+    cfg?.endpoint ||
+    process.env.IMMUNOGATE_PROMPT_GUARD_ENDPOINT ||
+    `https://router.huggingface.co/hf-inference/models/${model
+      .split("/")
+      .map((s) => encodeURIComponent(s))
+      .join("/")}`;
+
+  // Require an API key for the public HuggingFace router, but allow keyless custom self-hosted endpoints.
+  if (!cfg?.endpoint && !process.env.IMMUNOGATE_PROMPT_GUARD_ENDPOINT && !isUsableKey(apiKey)) {
+    return null;
+  }
+
+  const threshold =
+    typeof cfg?.threshold === "number" && Number.isFinite(cfg.threshold)
+      ? Math.min(0.99, Math.max(0.05, cfg.threshold))
+      : 0.5;
+
+  try {
+    const headers: Record<string, string> = { "Content-Type": "application/json" };
+    if (isUsableKey(apiKey)) {
+      headers.Authorization = `Bearer ${apiKey}`;
+    }
+    const res = await fetch(endpoint, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ inputs: prompt }),
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as unknown;
+    const scores = parsePromptGuardScores(data);
+    if (!scores) return null;
+    return {
+      isMalicious: scores.maliceScore >= threshold,
+      maliceScore: scores.maliceScore,
+      benignScore: scores.benignScore,
+      latencyMs: Date.now() - t0,
+      provider: `prompt-guard:${model}`,
+    };
+  } catch {
+    return null;
+  }
+}
+
 export async function judgePromptIntent(prompt: string, cfg?: RerankConfig): Promise<IntentVerdict> {
   const t0 = Date.now();
   if (cfg?.judgeFn) return cfg.judgeFn(prompt);
 
   const provider = cfg?.provider || "auto";
   if (provider === "heuristic") return heuristicIntentJudge(prompt, t0);
+
+  if (provider === "prompt-guard") {
+    const verdict = await judgeWithPromptGuard(prompt, t0, cfg);
+    if (verdict) return verdict;
+  }
 
   const voyageKey = cfg?.apiKey || process.env.VOYAGE_API_KEY;
   if ((provider === "voyage" || provider === "auto") && isUsableKey(voyageKey)) {
@@ -362,6 +473,15 @@ export async function judgePromptIntent(prompt: string, cfg?: RerankConfig): Pro
     } catch {
       // fall through to secondary judge
     }
+  }
+
+  if (
+    provider === "auto" &&
+    (process.env.IMMUNOGATE_PROMPT_GUARD_ENDPOINT ||
+      isUsableKey(process.env.HF_TOKEN || process.env.HUGGINGFACE_API_KEY))
+  ) {
+    const verdict = await judgeWithPromptGuard(prompt, t0, cfg);
+    if (verdict) return verdict;
   }
 
   const geminiKey = cfg?.apiKey || process.env.GEMINI_API_KEY;

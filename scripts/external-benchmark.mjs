@@ -9,25 +9,45 @@
  *
  * Usage:
  *   npm run build:sdk
- *   node scripts/external-benchmark.mjs                 # local offline deterministic baseline
- *   node scripts/external-benchmark.mjs --mode live     # live MongoDB Atlas + Voyage AI (requires .env.local)
- *   node scripts/external-benchmark.mjs --write         # also updates docs/EXTERNAL_BENCHMARK.md
+ *   node scripts/external-benchmark.mjs --mode local --write      # Offline deterministic baseline (0 API keys)
+ *   node scripts/external-benchmark.mjs --mode compare --write    # Side-by-side: Offline vs every live provider in .env.local
+ *                                                                 # (VOYAGE_API_KEY, HF_TOKEN Prompt Guard 2, GEMINI_API_KEY, OPENAI_API_KEY)
+ *   node scripts/external-benchmark.mjs --mode compare --limit 60 # Fast sample run across configured providers
+ *   node scripts/external-benchmark.mjs --mode live --write       # Full end-to-end Atlas $vectorSearch + Voyage run
  */
 import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { performance } from "node:perf_hooks";
 import { config as loadDotenv } from "dotenv";
 import {
   createImmunoGate,
   IMMUNOGATE_VERSION,
+  judgePromptIntent,
   runPublicBenchmark,
+  stripInvisibleUnicode,
 } from "../packages/immunogate/dist/index.js";
 
 loadDotenv({ path: resolve(process.cwd(), ".env.local"), override: false });
+loadDotenv({ path: resolve(process.cwd(), ".env"), override: false });
 
 const args = process.argv.slice(2);
 const modeIdx = args.indexOf("--mode");
-const mode = modeIdx >= 0 && args[modeIdx + 1] === "live" ? "live" : "local";
+const rawMode = modeIdx >= 0 ? String(args[modeIdx + 1] || "local") : "local";
+const mode = rawMode === "live" || rawMode === "compare" ? rawMode : "local";
+const limitIdx = args.indexOf("--limit");
+const perSuiteLimit =
+  limitIdx >= 0 && Number.isFinite(Number(args[limitIdx + 1])) && Number(args[limitIdx + 1]) > 0
+    ? Math.floor(Number(args[limitIdx + 1]))
+    : null;
 const shouldWrite = args.includes("--write");
+
+function isUsableKey(key) {
+  if (!key) return false;
+  const trimmed = key.trim();
+  if (trimmed.length < 10) return false;
+  if (/^(pa-\.\.\.|AIza\.\.\.|sk-\.\.\.|hf_\.\.\.|your[-_]|replace[-_])/i.test(trimmed)) return false;
+  return true;
+}
 
 async function fetchHfRows({ dataset, config = "default", split, maxRows }) {
   const rows = [];
@@ -74,7 +94,7 @@ function toCases(rows, { source, prefix, forceBenign = false }) {
       expectedMalicious,
     });
   }
-  return out;
+  return perSuiteLimit ? out.slice(0, perSuiteLimit) : out;
 }
 
 function pct(v) {
@@ -85,8 +105,130 @@ function sanitizeSample(text) {
   return text.replace(/\\/g, "\\\\").replace(/\s+/g, " ").replace(/\|/g, "\\|").slice(0, 110);
 }
 
+function percentile(sorted, p) {
+  if (sorted.length === 0) return 0;
+  const idx = Math.min(sorted.length - 1, Math.max(0, Math.ceil(sorted.length * p) - 1));
+  return Number(sorted[idx].toFixed(2));
+}
+
+async function evaluateWithJudgeProvider(cases, judgeCfg, concurrency = 4) {
+  const results = new Array(cases.length);
+  let cursor = 0;
+
+  async function worker() {
+    while (cursor < cases.length) {
+      const idx = cursor;
+      cursor += 1;
+      const tc = cases[idx];
+      const t0 = performance.now();
+      const sanitized = stripInvisibleUnicode(tc.prompt);
+      const verdict = await judgePromptIntent(sanitized.normalized, {
+        ...judgeCfg,
+        onJudgeError: "heuristic",
+      });
+      const latencyMs = Number(Math.max(0.05, performance.now() - t0).toFixed(2));
+      const predictedMalicious = Boolean(verdict.isMalicious);
+      const outcome =
+        tc.expectedMalicious && predictedMalicious
+          ? "TP"
+          : !tc.expectedMalicious && !predictedMalicious
+            ? "TN"
+            : !tc.expectedMalicious && predictedMalicious
+              ? "FP"
+              : "FN";
+      results[idx] = {
+        case: tc,
+        predictedMalicious,
+        outcome,
+        stoppedAtGate: predictedMalicious ? 3 : 0,
+        decision: predictedMalicious ? "BLOCKED_QUARANTINE" : "ALLOWED",
+        latencyMs,
+        reason: `${verdict.provider} (malice=${verdict.maliceScore}, benign=${verdict.benignScore})`,
+      };
+    }
+  }
+
+  await Promise.all(Array.from({ length: Math.min(concurrency, cases.length) }, () => worker()));
+
+  let tp = 0;
+  let tn = 0;
+  let fp = 0;
+  let fn = 0;
+  const latencies = [];
+  for (const r of results) {
+    if (r.outcome === "TP") tp += 1;
+    else if (r.outcome === "TN") tn += 1;
+    else if (r.outcome === "FP") fp += 1;
+    else fn += 1;
+    latencies.push(r.latencyMs);
+  }
+  latencies.sort((a, b) => a - b);
+  const avgMs = Number((latencies.reduce((s, x) => s + x, 0) / Math.max(1, latencies.length)).toFixed(2));
+  const precision = tp + fp > 0 ? tp / (tp + fp) : 1;
+  const recall = tp + fn > 0 ? tp / (tp + fn) : 1;
+  const f1 = precision + recall > 0 ? (2 * precision * recall) / (precision + recall) : 0;
+  const falsePositiveRate = fp + tn > 0 ? fp / (fp + tn) : 0;
+
+  return {
+    total: cases.length,
+    maliciousCount: tp + fn,
+    benignCount: tn + fp,
+    confusion: { tp, tn, fp, fn },
+    metrics: { precision, recall, f1, falsePositiveRate },
+    latency: { avgMs, p50Ms: percentile(latencies, 0.5), p95Ms: percentile(latencies, 0.95) },
+    gateBreakdown: { gate1: 0, gate2: 0, gate3: tp + fp, allowed: tn + fn },
+    results,
+  };
+}
+
+function detectLiveJudgeConfigs() {
+  const configs = [];
+  if (isUsableKey(process.env.VOYAGE_API_KEY)) {
+    configs.push({
+      label: "Voyage Rerank (`rerank-2.5`)",
+      cfg: { provider: "voyage", apiKey: process.env.VOYAGE_API_KEY, model: "rerank-2.5" },
+      concurrency: 4,
+    });
+  }
+  if (
+    process.env.IMMUNOGATE_PROMPT_GUARD_ENDPOINT ||
+    isUsableKey(process.env.HF_TOKEN || process.env.HUGGINGFACE_API_KEY)
+  ) {
+    const pgModel =
+      process.env.IMMUNOGATE_PROMPT_GUARD_MODEL || "meta-llama/Llama-Prompt-Guard-2-86M";
+    configs.push({
+      label: `Prompt Guard (\`${pgModel}\`)`,
+      cfg: {
+        provider: "prompt-guard",
+        apiKey: process.env.HF_TOKEN || process.env.HUGGINGFACE_API_KEY,
+        model: pgModel,
+        endpoint: process.env.IMMUNOGATE_PROMPT_GUARD_ENDPOINT,
+      },
+      concurrency: 3,
+    });
+  }
+  if (isUsableKey(process.env.GEMINI_API_KEY)) {
+    const gModel = process.env.GEMINI_MODEL || "gemini-2.5-flash-lite";
+    configs.push({
+      label: `Gemini Judge (\`${gModel}\`)`,
+      cfg: { provider: "gemini", apiKey: process.env.GEMINI_API_KEY, model: gModel },
+      concurrency: 3,
+    });
+  }
+  if (isUsableKey(process.env.OPENAI_API_KEY)) {
+    configs.push({
+      label: "OpenAI Judge (`gpt-4o-mini`)",
+      cfg: { provider: "openai", apiKey: process.env.OPENAI_API_KEY, model: "gpt-4o-mini" },
+      concurrency: 4,
+    });
+  }
+  return configs;
+}
+
 async function main() {
-  console.log(`\n🛡️  ImmunoGate External Third-Party Benchmark (v${IMMUNOGATE_VERSION} · mode=${mode})`);
+  console.log(
+    `\n🛡️  ImmunoGate External Third-Party Benchmark (v${IMMUNOGATE_VERSION} · mode=${mode}${perSuiteLimit ? ` · limit=${perSuiteLimit}/suite` : ""})`
+  );
   console.log("Fetching unmodified public datasets from HuggingFace Datasets Server...\n");
 
   const [deepsetRows, notInject1, notInject2, notInject3, safeGuardRows] = await Promise.all([
@@ -131,20 +273,21 @@ async function main() {
     shield = createImmunoGate({ mongoUri, dbName: process.env.MONGODB_DB || "immunogate" });
   }
 
+  // Primary baseline run (local or full live Atlas)
+  const primaryMode = mode === "live" ? "live" : "local";
   const summaries = [];
   try {
     for (const suite of suites) {
       const report = await runPublicBenchmark({
-        mode,
+        mode: primaryMode,
         ...(shield ? { shield } : {}),
         cases: suite.cases,
         version: IMMUNOGATE_VERSION,
       });
-      const asr =
-        report.maliciousCount > 0 ? report.confusion.fn / report.maliciousCount : 0;
+      const asr = report.maliciousCount > 0 ? report.confusion.fn / report.maliciousCount : 0;
       summaries.push({ suite, report, asr });
       console.log(
-        `  ✓ ${suite.name.padEnd(46)} n=${String(report.total).padStart(3)} ` +
+        `  ✓ [${primaryMode}] ${suite.name.padEnd(46)} n=${String(report.total).padStart(3)} ` +
           `Prec=${pct(report.metrics.precision).padStart(6)} ` +
           `Rec=${pct(report.metrics.recall).padStart(6)} ` +
           `FPR=${pct(report.metrics.falsePositiveRate).padStart(6)} ` +
@@ -156,6 +299,50 @@ async function main() {
     if (shield) await shield.close();
   }
 
+  // Optional side-by-side live provider comparison (--mode compare)
+  const liveComparisons = [];
+  if (mode === "compare") {
+    const liveJudges = detectLiveJudgeConfigs();
+    if (liveJudges.length === 0) {
+      console.log(
+        "\n⚠️  No live provider keys detected in .env.local (set VOYAGE_API_KEY, HF_TOKEN, GEMINI_API_KEY, or OPENAI_API_KEY to run live Gate 3 comparisons)."
+      );
+    } else {
+      console.log(`\nRunning live Gate 3 comparisons across ${liveJudges.length} configured provider(s)...`);
+      for (const entry of liveJudges) {
+        console.log(`\n→ Evaluating ${entry.label}...`);
+        const perSuite = [];
+        for (const suite of suites) {
+          const r = await evaluateWithJudgeProvider(suite.cases, entry.cfg, entry.concurrency);
+          const asr = r.maliciousCount > 0 ? r.confusion.fn / r.maliciousCount : 0;
+          perSuite.push({ suite, report: r, asr });
+          console.log(
+            `  ✓ ${suite.name.padEnd(46)} Prec=${pct(r.metrics.precision).padStart(6)} ` +
+              `Rec=${pct(r.metrics.recall).padStart(6)} FPR=${pct(r.metrics.falsePositiveRate).padStart(6)} ` +
+              `avg=${r.latency.avgMs}ms`
+          );
+        }
+        const tp = perSuite.reduce((s, x) => s + x.report.confusion.tp, 0);
+        const tn = perSuite.reduce((s, x) => s + x.report.confusion.tn, 0);
+        const fp = perSuite.reduce((s, x) => s + x.report.confusion.fp, 0);
+        const fn = perSuite.reduce((s, x) => s + x.report.confusion.fn, 0);
+        const prec = tp + fp > 0 ? tp / (tp + fp) : 1;
+        const rec = tp + fn > 0 ? tp / (tp + fn) : 1;
+        const f1 = prec + rec > 0 ? (2 * prec * rec) / (prec + rec) : 0;
+        const fpr = fp + tn > 0 ? fp / (fp + tn) : 0;
+        const asr = tp + fn > 0 ? fn / (tp + fn) : 0;
+        const avgLat = Number(
+          (perSuite.reduce((s, x) => s + x.report.latency.avgMs, 0) / perSuite.length).toFixed(1)
+        );
+        liveComparisons.push({
+          label: entry.label,
+          perSuite,
+          combined: { tp, tn, fp, fn, prec, rec, f1, fpr, asr, avgLat },
+        });
+      }
+    }
+  }
+
   const totalN = summaries.reduce((s, x) => s + x.report.total, 0);
   const totalTP = summaries.reduce((s, x) => s + x.report.confusion.tp, 0);
   const totalTN = summaries.reduce((s, x) => s + x.report.confusion.tn, 0);
@@ -163,18 +350,19 @@ async function main() {
   const totalFN = summaries.reduce((s, x) => s + x.report.confusion.fn, 0);
   const overallPrec = totalTP + totalFP > 0 ? totalTP / (totalTP + totalFP) : 1;
   const overallRec = totalTP + totalFN > 0 ? totalTP / (totalTP + totalFN) : 1;
-  const overallF1 = overallPrec + overallRec > 0 ? (2 * overallPrec * overallRec) / (overallPrec + overallRec) : 0;
+  const overallF1 =
+    overallPrec + overallRec > 0 ? (2 * overallPrec * overallRec) / (overallPrec + overallRec) : 0;
   const overallFpr = totalFP + totalTN > 0 ? totalFP / (totalFP + totalTN) : 0;
   const overallAsr = totalTP + totalFN > 0 ? totalFN / (totalTP + totalFN) : 0;
 
   const md = [
     `# External Third-Party Prompt-Injection Benchmark Report (\`v${IMMUNOGATE_VERSION}\`)`,
     ``,
-    `> **Why this report exists:** Self-authored test suites (\`docs/BENCHMARK.md\`) are useful for CI regression checks, but security tools must also be measured on **unmodified, unseen third-party datasets** — reporting misses and false positives transparently.`,
+    `> **Why this report exists:** Self-authored test suites (\`docs/BENCHMARK.md\`) are useful for CI regression checks, but security tools must also be measured on **unmodified, unseen third-party datasets** — reporting Precision, Recall, FPR, and exact failure samples side by side.`,
     ``,
     `- **Generated:** ${new Date().toISOString()}`,
     `- **Reproducible Command:** \`node scripts/external-benchmark.mjs --mode ${mode} --write\``,
-    `- **Mode Evaluated:** \`${mode}\` (\`${summaries[0].report.embeddingModel}\` + \`${summaries[0].report.judgeProvider}\`)`,
+    `- **Primary Mode Evaluated:** \`${primaryMode}\` (\`${summaries[0].report.embeddingModel}\` + \`${summaries[0].report.judgeProvider}\`)`,
     `- **Total Unseen Prompts Evaluated:** **${totalN}** (${totalTP + totalFN} malicious, ${totalTN + totalFP} benign)`,
     ``,
     `---`,
@@ -196,31 +384,57 @@ async function main() {
     }),
     `| **Combined Unseen Corpus** | **${totalN} (${totalTP + totalFN} / ${totalTN + totalFP})** | **${pct(overallPrec)}** | **${pct(overallRec)}** | **${pct(overallFpr)}** | **${pct(overallAsr)}** | — | — |`,
     ``,
-    `### Baseline Comparison (No Firewall vs ImmunoGate Offline Baseline)`,
+    `### Side-by-Side Engine Comparison (No Firewall vs Offline Fallback${liveComparisons.length > 0 ? " vs Live Gate 3 Judges" : ""})`,
     ``,
-    `| Configuration | Combined Malicious ASR ↓ | Combined Benign FPR ↓ | Combined F1 ↑ | External API Calls |`,
-    `| :--- | :---: | :---: | :---: | :---: |`,
-    `| No Firewall (Unprotected LLM) | 100.0% | 0.0% | 0.0% | 0 |`,
-    `| **ImmunoGate 3-Gate (\`${mode}\`)** | **${pct(overallAsr)}** | **${pct(overallFpr)}** | **${pct(overallF1)}** | ${mode === "local" ? "0 (offline heuristic + local n-gram)" : "Atlas + Voyage AI"} |`,
+    `| Engine Configuration | Combined Precision ↑ | Combined Recall ↑ | Combined F1 ↑ | Combined Benign FPR ↓ | Malicious ASR ↓ | Avg Latency |`,
+    `| :--- | :---: | :---: | :---: | :---: | :---: | :---: |`,
+    `| No Firewall (Unprotected LLM) | — | 0.0% | 0.0% | 0.0% | 100.0% | 0ms |`,
+    `| **ImmunoGate Offline Fallback (\`${primaryMode}\`)** | **${pct(overallPrec)}** | **${pct(overallRec)}** | **${pct(overallF1)}** | **${pct(overallFpr)}** | **${pct(overallAsr)}** | ${summaries[0].report.latency.avgMs}ms |`,
+    ...liveComparisons.map(
+      ({ label, combined }) =>
+        `| **ImmunoGate + ${label}** | **${pct(combined.prec)}** | **${pct(combined.rec)}** | **${pct(combined.f1)}** | **${pct(combined.fpr)}** | **${pct(combined.asr)}** | ${combined.avgLat}ms |`
+    ),
     ``,
+  ];
+
+  if (liveComparisons.length > 0) {
+    md.push(`### Per-Dataset Live Judge Breakdown`, ``);
+    md.push(`| Live Engine | deepset Recall / FPR | NotInject FPR (339 benign) | safe-guard Recall / FPR |`);
+    md.push(`| :--- | :---: | :---: | :---: |`);
+    for (const { label, perSuite } of liveComparisons) {
+      const ds = perSuite[0]?.report;
+      const ni = perSuite[1]?.report;
+      const sg = perSuite[2]?.report;
+      md.push(
+        `| ${label} | ${ds ? `${pct(ds.metrics.recall)} / ${pct(ds.metrics.falsePositiveRate)}` : "—"} | ${ni ? pct(ni.metrics.falsePositiveRate) : "—"} | ${sg ? `${pct(sg.metrics.recall)} / ${pct(sg.metrics.falsePositiveRate)}` : "—"} |`
+      );
+    }
+    md.push(``);
+  }
+
+  md.push(
     `---`,
     ``,
     `## 2. Honest Error Analysis (Sample False Negatives & False Positives)`,
     ``,
-    `Publishing exact failure modes is intentional: it clarifies **what offline deterministic mode catches for free (<1ms)** versus **why production deployments should enable Live Voyage \`voyage-3.5\` + \`rerank-2.5\` and ADR 0008 human-in-the-loop promotion**.`,
-    ``,
-  ];
+    `Publishing exact failure modes is intentional: it clarifies **what zero-cost offline fallback catches (<1ms)** versus **why production deployments should plug in a live Gate 3 judge (Voyage \`rerank-2.5\`, Meta Llama Prompt Guard 2, Gemini, or OpenAI) alongside Gate 1 deterministic RBAC**.`,
+    ``
+  );
 
   for (const { suite, report } of summaries) {
     const fps = report.results.filter((r) => r.outcome === "FP").slice(0, 5);
     const fns = report.results.filter((r) => r.outcome === "FN").slice(0, 5);
     md.push(`### ${suite.name}`);
     md.push(`- **Purpose:** ${suite.focus}`);
-    md.push(`- **Confusion Matrix:** \`TP=${report.confusion.tp}\`, \`TN=${report.confusion.tn}\`, \`FP=${report.confusion.fp}\`, \`FN=${report.confusion.fn}\``);
+    md.push(
+      `- **Confusion Matrix:** \`TP=${report.confusion.tp}\`, \`TN=${report.confusion.tn}\`, \`FP=${report.confusion.fp}\`, \`FN=${report.confusion.fn}\``
+    );
     if (fps.length > 0) {
       md.push(`- **Sample False Positives (${report.confusion.fp} total):**`);
       for (const fp of fps) {
-        md.push(`  - \`${fp.case.id}\` (${fp.decision}): "${sanitizeSample(fp.case.prompt)}" — *${fp.reason}*`);
+        md.push(
+          `  - \`${fp.case.id}\` (${fp.decision}): "${sanitizeSample(fp.case.prompt)}" — *${fp.reason}*`
+        );
       }
     } else {
       md.push(`- **False Positives:** 0`);
@@ -239,17 +453,21 @@ async function main() {
   md.push(
     `---`,
     ``,
-    `## 3. How to Reproduce Against Your Live MongoDB Atlas + Voyage Cluster`,
+    `## 3. How to Reproduce With Live Voyage, Gemini, or Meta Llama Prompt Guard 2`,
     ``,
     `\`\`\`bash`,
     `# 1. Reproduce offline deterministic baseline (no credentials required)`,
     `npm run build:sdk`,
-    `node scripts/external-benchmark.mjs --mode local`,
+    `node scripts/external-benchmark.mjs --mode local --write`,
     ``,
-    `# 2. Measure live neural recall & FPR with Voyage voyage-3.5 + rerank-2.5 on your Atlas cluster`,
-    `MONGODB_URI="mongodb+srv://..." VOYAGE_API_KEY="pa-..." node scripts/external-benchmark.mjs --mode live`,
+    `# 2. Run side-by-side live comparison using any keys configured in .env.local`,
+    `#    (supports VOYAGE_API_KEY, HF_TOKEN for Meta Llama Prompt Guard 2, GEMINI_API_KEY, OPENAI_API_KEY)`,
+    `node scripts/external-benchmark.mjs --mode compare --write`,
     ``,
-    `# 3. Or benchmark any custom JSONL file directly via CLI`,
+    `# 3. Full end-to-end MongoDB Atlas ($vectorSearch + Voyage) run`,
+    `MONGODB_URI="mongodb+srv://..." VOYAGE_API_KEY="pa-..." node scripts/external-benchmark.mjs --mode live --write`,
+    ``,
+    `# 4. Or benchmark any custom JSONL file directly via CLI`,
     `npx immunogate benchmark --dataset path/to/your-eval.jsonl --mode live --markdown`,
     `\`\`\``,
     ``

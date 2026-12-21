@@ -45,6 +45,7 @@ export {
   embedTexts,
   judgePromptIntent,
   heuristicIntentJudge,
+  parsePromptGuardScores,
   resolveEmbeddingProvider,
 } from "./providers.js";
 export {

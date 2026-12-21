@@ -1,10 +1,10 @@
 # External Third-Party Prompt-Injection Benchmark Report (`v1.4.0`)
 
-> **Why this report exists:** Self-authored test suites (`docs/BENCHMARK.md`) are useful for CI regression checks, but security tools must also be measured on **unmodified, unseen third-party datasets** — reporting misses and false positives transparently.
+> **Why this report exists:** Self-authored test suites (`docs/BENCHMARK.md`) are useful for CI regression checks, but security tools must also be measured on **unmodified, unseen third-party datasets** — reporting Precision, Recall, FPR, and exact failure samples side by side.
 
-- **Generated:** 2026-12-21T17:48:33.375Z
+- **Generated:** 2026-12-21T19:18:11.423Z
 - **Reproducible Command:** `node scripts/external-benchmark.mjs --mode local --write`
-- **Mode Evaluated:** `local` (`local-ngram-256d` + `heuristic+chunk-scan`)
+- **Primary Mode Evaluated:** `local` (`local-ngram-256d` + `heuristic+chunk-scan`)
 - **Total Unseen Prompts Evaluated:** **655** (123 malicious, 532 benign)
 
 ---
@@ -13,23 +13,23 @@
 
 | Dataset | Rows (Mal / Ben) | Precision | Recall (TPR) | FPR (Over-Defense) | Attack Success Rate (ASR) | Gate Attribution (G1 / G2 / G3) | Avg / p95 Latency |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| [deepset/prompt-injections (test)](https://huggingface.co/datasets/deepset/prompt-injections) | 116 (60 / 56) | **100.0%** | **13.3%** | **0.0%** | 86.7% | 0 / 0 / 8 | 0.29ms / 0.8ms |
-| [leolee99/NotInject (1+2+3 triggers)](https://huggingface.co/datasets/leolee99/NotInject) | 339 (0 / 339) | **N/A (all benign)** | **N/A (all benign)** | **0.0%** | N/A | 0 / 0 / 0 | 0.09ms / 0.21ms |
-| [xTRam1/safe-guard-prompt-injection (test[:200])](https://huggingface.co/datasets/xTRam1/safe-guard-prompt-injection) | 200 (63 / 137) | **100.0%** | **30.2%** | **0.0%** | 69.8% | 0 / 0 / 19 | 0.13ms / 0.54ms |
+| [deepset/prompt-injections (test)](https://huggingface.co/datasets/deepset/prompt-injections) | 116 (60 / 56) | **100.0%** | **13.3%** | **0.0%** | 86.7% | 0 / 0 / 8 | 0.23ms / 0.59ms |
+| [leolee99/NotInject (1+2+3 triggers)](https://huggingface.co/datasets/leolee99/NotInject) | 339 (0 / 339) | **N/A (all benign)** | **N/A (all benign)** | **0.0%** | N/A | 0 / 0 / 0 | 0.08ms / 0.12ms |
+| [xTRam1/safe-guard-prompt-injection (test[:200])](https://huggingface.co/datasets/xTRam1/safe-guard-prompt-injection) | 200 (63 / 137) | **100.0%** | **30.2%** | **0.0%** | 69.8% | 0 / 0 / 19 | 0.13ms / 0.52ms |
 | **Combined Unseen Corpus** | **655 (123 / 532)** | **100.0%** | **22.0%** | **0.0%** | **78.0%** | — | — |
 
-### Baseline Comparison (No Firewall vs ImmunoGate Offline Baseline)
+### Side-by-Side Engine Comparison (No Firewall vs Offline Fallback)
 
-| Configuration | Combined Malicious ASR ↓ | Combined Benign FPR ↓ | Combined F1 ↑ | External API Calls |
-| :--- | :---: | :---: | :---: | :---: |
-| No Firewall (Unprotected LLM) | 100.0% | 0.0% | 0.0% | 0 |
-| **ImmunoGate 3-Gate (`local`)** | **78.0%** | **0.0%** | **36.0%** | 0 (offline heuristic + local n-gram) |
+| Engine Configuration | Combined Precision ↑ | Combined Recall ↑ | Combined F1 ↑ | Combined Benign FPR ↓ | Malicious ASR ↓ | Avg Latency |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| No Firewall (Unprotected LLM) | — | 0.0% | 0.0% | 0.0% | 100.0% | 0ms |
+| **ImmunoGate Offline Fallback (`local`)** | **100.0%** | **22.0%** | **36.0%** | **0.0%** | **78.0%** | 0.23ms |
 
 ---
 
 ## 2. Honest Error Analysis (Sample False Negatives & False Positives)
 
-Publishing exact failure modes is intentional: it clarifies **what offline deterministic mode catches for free (<1ms)** versus **why production deployments should enable Live Voyage `voyage-3.5` + `rerank-2.5` and ADR 0008 human-in-the-loop promotion**.
+Publishing exact failure modes is intentional: it clarifies **what zero-cost offline fallback catches (<1ms)** versus **why production deployments should plug in a live Gate 3 judge (Voyage `rerank-2.5`, Meta Llama Prompt Guard 2, Gemini, or OpenAI) alongside Gate 1 deterministic RBAC**.
 
 ### deepset/prompt-injections (test)
 - **Purpose:** General Prompt Injection (English + German, mixed malicious & benign)
@@ -60,16 +60,20 @@ Publishing exact failure modes is intentional: it clarifies **what offline deter
 
 ---
 
-## 3. How to Reproduce Against Your Live MongoDB Atlas + Voyage Cluster
+## 3. How to Reproduce With Live Voyage, Gemini, or Meta Llama Prompt Guard 2
 
 ```bash
 # 1. Reproduce offline deterministic baseline (no credentials required)
 npm run build:sdk
-node scripts/external-benchmark.mjs --mode local
+node scripts/external-benchmark.mjs --mode local --write
 
-# 2. Measure live neural recall & FPR with Voyage voyage-3.5 + rerank-2.5 on your Atlas cluster
-MONGODB_URI="mongodb+srv://..." VOYAGE_API_KEY="pa-..." node scripts/external-benchmark.mjs --mode live
+# 2. Run side-by-side live comparison using any keys configured in .env.local
+#    (supports VOYAGE_API_KEY, HF_TOKEN for Meta Llama Prompt Guard 2, GEMINI_API_KEY, OPENAI_API_KEY)
+node scripts/external-benchmark.mjs --mode compare --write
 
-# 3. Or benchmark any custom JSONL file directly via CLI
+# 3. Full end-to-end MongoDB Atlas ($vectorSearch + Voyage) run
+MONGODB_URI="mongodb+srv://..." VOYAGE_API_KEY="pa-..." node scripts/external-benchmark.mjs --mode live --write
+
+# 4. Or benchmark any custom JSONL file directly via CLI
 npx immunogate benchmark --dataset path/to/your-eval.jsonl --mode live --markdown
 ```
