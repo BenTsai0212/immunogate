@@ -82,7 +82,7 @@ flowchart LR
 
 ---
 
-## 線上互動操作介面（`v1.4.0`）
+## 線上互動操作介面（`v1.4.1`）
 
 免安裝即可直接在瀏覽器體驗完整 4 階段介面：**[immunogate.vercel.app](https://immunogate.vercel.app)**（或本機執行 `git clone && npm run dev`，不設 `.env.local` 也能以透明的 `PREVIEW SIM` 模式完整操作）：
 
@@ -225,7 +225,7 @@ npx immunogate studio --host 0.0.0.0 --token "$IMMUNOGATE_STUDIO_TOKEN"
 │   ├── BENCHMARK.md               # 48 題離線 CI 回歸基準報告
 │   ├── EXTERNAL_BENCHMARK.md      # 655 題未見過 HuggingFace 第三方資料集實測與誤差分析
 │   ├── REDTEAM_BEFORE_AFTER.md    # Promptfoo Before vs After RAG 攻擊成功率報告
-│   └── assets/                    # v1.4.0 主控台展示圖
+│   └── assets/                    # v1.4.1 主控台展示圖
 ├── examples/nextjs-rag/           # 5 行 Next.js App Router 最小整合範例
 ├── src/                           # 線上 4-Workspace 主控台（Next.js 15）
 ├── atlas-indexes/                 # MongoDB Atlas Vector Search 索引定義範本

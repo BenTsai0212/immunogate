@@ -82,7 +82,7 @@ flowchart LR
 
 ---
 
-## Live Interactive Operator Console (`v1.4.0`)
+## Live Interactive Operator Console (`v1.4.1`)
 
 Explore the full 4-stage console live at **[immunogate.vercel.app](https://immunogate.vercel.app)** — or run `git clone && npm run dev` locally with zero `.env.local` required (transparent `PREVIEW SIM` mode):
 
@@ -225,7 +225,7 @@ We separate **deterministic security guarantees** from **probabilistic defense-i
 │   ├── BENCHMARK.md               # 48-case deterministic CI regression report
 │   ├── EXTERNAL_BENCHMARK.md      # 655-prompt unseen HuggingFace dataset evaluation + error analysis
 │   ├── REDTEAM_BEFORE_AFTER.md    # Promptfoo Before vs After RAG ASR report
-│   └── assets/                    # v1.4.0 Operator Console screenshots
+│   └── assets/                    # v1.4.1 Operator Console screenshots
 ├── examples/nextjs-rag/           # Minimal 5-line Next.js App Router starter
 ├── src/                           # Hosted 4-Workspace Operator Console (Next.js 15)
 ├── atlas-indexes/                 # Reference Atlas Vector Search index definitions
