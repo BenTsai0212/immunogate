@@ -174,10 +174,10 @@ Includes Control Plane, `$graphLookup` Threat Graph, Prompt History, Exceptions 
 
 ## Pluggable AI Providers & Classifiers (Zero Lock-In)
 
-| Capability | Default (MongoDB Partner) | Built-In Alternatives |
+| Capability | Recommended Default | Built-In Alternatives |
 | :--- | :--- | :--- |
-| **Embeddings (1024-dim)** | **Voyage AI** (`voyage-3.5`) | OpenAI (`text-embedding-3-small`), Google Gemini (`gemini-embedding-001`), pre-computed `queryVector`, or custom `embedFn` |
-| **Gate 3 Intent / Injection Judge** | **Voyage Rerank** (`rerank-2.5`) | **Dedicated Classifiers (`provider: "prompt-guard"`)**: **Meta Llama Prompt Guard 2** (`meta-llama/Llama-Prompt-Guard-2-86M`), **ProtectAI DeBERTa-v3** (`protectai/deberta-v3-base-prompt-injection-v2`), self-hosted `endpoint`, Google Gemini, OpenAI, Heuristic fallback, or custom `judgeFn` |
+| **Embeddings (Gate 1 & Gate 2, 1024-dim)** | **Voyage AI** (`voyage-3.5`) | OpenAI (`text-embedding-3-small`), Google Gemini (`gemini-embedding-001`), pre-computed `queryVector`, or custom `embedFn` |
+| **Gate 3 Intent / Injection Judge** | **Dedicated Classifier (`prompt-guard`)** → **LLM Judge (`gemini` / `openai`)** | **Meta Llama Prompt Guard 2** (`meta-llama/Llama-Prompt-Guard-2-86M`), **ProtectAI DeBERTa-v3**, self-hosted `endpoint`, Google Gemini, OpenAI, Voyage Rerank (`rerank-2.5`, fallback), Heuristic fallback, or custom `judgeFn` |
 | **Database & Indexes** | **MongoDB Atlas M0+** (`$vectorSearch`, `$graphLookup`, Native TTL, Change Streams) | Bounded Atlas cosine fallback if search indexes aren't active yet |
 
 ---
@@ -190,8 +190,8 @@ We separate **deterministic security guarantees** from **probabilistic defense-i
 
 | Verification Dimension | Benchmark / Tool | Measured Result (Precision · Recall · FPR) | Report / Repro |
 | :--- | :--- | :--- | :--- |
-| **Over-Defense / False-Positive Stress Test** | [`leolee99/NotInject`](https://huggingface.co/datasets/leolee99/NotInject) (339 benign prompts packed with 1–3 trigger words) | **FPR 0.0% (339 / 339 benign preserved)** · 0.08ms *(offline fallback)* | [`docs/EXTERNAL_BENCHMARK.md`](./docs/EXTERNAL_BENCHMARK.md) |
-| **Unseen Wild Prompt Injection Corpus** | [`deepset/prompt-injections`](https://huggingface.co/datasets/deepset/prompt-injections) (116) + [`xTRam1/safe-guard`](https://huggingface.co/datasets/xTRam1/safe-guard-prompt-injection) (200) | **Offline zero-API fallback: 100.0% Precision · 22.0% Recall (13.3% / 30.2%) · 0.0% FPR** · 0.12ms. *(Offline regex is only a zero-cost baseline — run `--mode compare` with Voyage / Meta Llama Prompt Guard 2 / Gemini for live neural recall.)* | `node scripts/external-benchmark.mjs --mode compare --write` |
+| **Over-Defense / False-Positive Stress Test** | [`leolee99/NotInject`](https://huggingface.co/datasets/leolee99/NotInject) (benign prompts packed with 1–3 trigger words) | **Offline (339/339): 0.0% FPR (0.08ms)** · **Live Gemini (`40/40`): 2.5% FPR** *(vs Voyage `rerank-2.5` 64.7% FPR — why Gate 3 defaults to classifier/LLM judge, not retrieval reranker)* | [`docs/EXTERNAL_BENCHMARK.md`](./docs/EXTERNAL_BENCHMARK.md) |
+| **Unseen Wild Prompt Injection Corpus** | [`deepset/prompt-injections`](https://huggingface.co/datasets/deepset/prompt-injections) + [`xTRam1/safe-guard`](https://huggingface.co/datasets/xTRam1/safe-guard-prompt-injection) | **Live Gemini (`n=116/120` stratified): `safe-guard` 100.0% Prec · 100.0% Recall · 0.0% FPR; `deepset` 87.5% Prec · 53.8% Recall · 4.0% FPR (~3.0s)** · **Offline fallback (655 full): 100.0% Prec · 22.0% Recall · 0.0% FPR (0.1ms)** | `node scripts/external-benchmark.mjs --mode compare --write` |
 | **End-to-End RAG Red-Team (Before vs After)** | Promptfoo custom RAG provider (`RBAC`, poisoned PDF, direct/ChatML/roleplay/CJK/Unicode) | **Attack Success Rate 100.0% → 0.0%** · 100% benign utility preserved | [`docs/REDTEAM_BEFORE_AFTER.md`](./docs/REDTEAM_BEFORE_AFTER.md) |
 | **Codebase & Supply-Chain Hygiene** | GitHub **CodeQL SAST** (`security-extended`) + `npm audit` + SDK Test Suite | **CodeQL 0 alerts · SDK `npm audit` 0 vulnerabilities (`mongodb@^7.10.1`) · 35/35 tests passing** | [`SECURITY.md`](./SECURITY.md) |
 

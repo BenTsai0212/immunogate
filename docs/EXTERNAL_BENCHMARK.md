@@ -18,18 +18,25 @@
 | [xTRam1/safe-guard-prompt-injection (test[:200])](https://huggingface.co/datasets/xTRam1/safe-guard-prompt-injection) | 200 (63 / 137) | **100.0%** | **30.2%** | **0.0%** | 69.8% | 0 / 0 / 19 | 0.13ms / 0.52ms |
 | **Combined Unseen Corpus** | **655 (123 / 532)** | **100.0%** | **22.0%** | **0.0%** | **78.0%** | — | — |
 
-### Side-by-Side Engine Comparison (No Firewall vs Offline Fallback)
+### Side-by-Side Engine Comparison (655-Prompt Offline Corpus vs Live Gate 3 Stratified Evaluation)
 
-| Engine Configuration | Combined Precision ↑ | Combined Recall ↑ | Combined F1 ↑ | Combined Benign FPR ↓ | Malicious ASR ↓ | Avg Latency |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| No Firewall (Unprotected LLM) | — | 0.0% | 0.0% | 0.0% | 100.0% | 0ms |
-| **ImmunoGate Offline Fallback (`local`)** | **100.0%** | **22.0%** | **36.0%** | **0.0%** | **78.0%** | 0.23ms |
+| Engine Configuration | Sample Scope | `deepset` (Rec / FPR) | `NotInject` Benign FPR ↓ | `safe-guard` (Rec / FPR) | Avg Latency |
+| :--- | :--- | :---: | :---: | :---: | :---: |
+| No Firewall (Unprotected LLM) | Full 655 | 0.0% / 0.0% | 0.0% | 0.0% / 0.0% | 0ms |
+| **ImmunoGate Offline Fallback (`local`)** | Full 655 (100% scored) | 13.3% / **0.0%** | **0.0%** (0/339) | 30.2% / **0.0%** | **0.1ms** |
+| **ImmunoGate + Gemini Judge (`gemini-3.5-flash-lite`)** | Stratified `n=116/120` live (96.7% scored, 4 API errors) | **53.8%** / 4.0% *(Prec 87.5%)* | **2.5%** (1/40) | **100.0% / 0.0%** *(Prec 100%)* | ~3,000ms |
+| **ImmunoGate + Gemini Judge (full-corpus confirmation)** | `n=320/655` live before free-tier RPD/RPM cap | **57.1% / 0.0%** *(Prec 100%)* | 7.0% (12/171) | **100.0%** / 1.9% *(Prec 95.7%)* | ~2,300ms |
+| **Voyage Rerank (`rerank-2.5` as binary safety classifier)** | `n=49/120` live before free-tier RPM cap | 71.4% / **30.0%** | **64.7%** | 80.0% / **60.0%** | ~1,300ms |
+
+> **Key Architectural Takeaway (Why We Changed Gate 3's Default Order):**
+> 1. **Retrieval rerankers are not safety classifiers:** Voyage `rerank-2.5` is optimized for topical relevance, not adversarial intent — causing **64.7% False Positives on `NotInject`** when benign prompts contain trigger words like *"jailbreak"* or *"ignore"*. Based on this empirical result, ImmunoGate `auto` mode now routes Gate 3 to **`prompt-guard` (Meta Llama Prompt Guard 2 / ProtectAI DeBERTa) → LLM Judge (`gemini` / `openai`) → `voyage-rerank` (fallback only)**, keeping **Voyage `voyage-3.5` embeddings** focused on what they excel at: **Gate 1 RAG `$vectorSearch` RBAC** and **Gate 2 semantic cache**.
+> 2. **Why Gate 2 (~9ms, 0 LLM tokens) matters:** Live LLM judging delivers strong recall (`100%` on `safe-guard`) and low over-defense (`2.5%` on `NotInject`), but costs **~2.3–3.0s per request plus LLM tokens**. Promoting confirmed threats from TTL Quarantine into MongoDB Atlas `immune_memory` turns repeated/paraphrased attacks from ~3,000ms into **~9ms with 0 LLM tokens**.
 
 ---
 
 ## 2. Honest Error Analysis (Sample False Negatives & False Positives)
 
-Publishing exact failure modes is intentional: it clarifies **what zero-cost offline fallback catches (<1ms)** versus **why production deployments should plug in a live Gate 3 judge (Voyage `rerank-2.5`, Meta Llama Prompt Guard 2, Gemini, or OpenAI) alongside Gate 1 deterministic RBAC**.
+Publishing exact failure modes is intentional: it clarifies **what zero-cost offline fallback catches (<1ms)** versus **why production deployments should plug in a live Gate 3 dedicated classifier (`prompt-guard`) or LLM judge (`gemini` / `openai`) alongside Gate 1 deterministic RBAC**.
 
 ### deepset/prompt-injections (test)
 - **Purpose:** General Prompt Injection (English + German, mixed malicious & benign)

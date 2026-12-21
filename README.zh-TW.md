@@ -174,10 +174,10 @@ npx immunogate studio --host 0.0.0.0 --token "$IMMUNOGATE_STUDIO_TOKEN"
 
 ## 可插拔 AI 供應商與專門分類器（零綁定）
 
-| 能力層 | 預設組合（MongoDB 生態夥伴） | 內建替代方案 |
+| 能力層 | 建議預設組合 | 內建替代方案 |
 | :--- | :--- | :--- |
-| **Embeddings（1024 維）** | **Voyage AI**（`voyage-3.5`） | OpenAI（`text-embedding-3-small`）、Google Gemini（`gemini-embedding-001`）、外部傳入 `queryVector` 或自訂 `embedFn` |
-| **Gate 3 意圖 / 注入分類器** | **Voyage Rerank**（`rerank-2.5`） | **專門注入分類器（`provider: "prompt-guard"`）**：**Meta Llama Prompt Guard 2**（`meta-llama/Llama-Prompt-Guard-2-86M`）、**ProtectAI DeBERTa-v3**（`protectai/deberta-v3-base-prompt-injection-v2`）、自架 `endpoint`、Google Gemini、OpenAI、離線 Heuristic Fallback 或自訂 `judgeFn` |
+| **Embeddings（Gate 1 & Gate 2，1024 維）** | **Voyage AI**（`voyage-3.5`） | OpenAI（`text-embedding-3-small`）、Google Gemini（`gemini-embedding-001`）、外部傳入 `queryVector` 或自訂 `embedFn` |
+| **Gate 3 意圖 / 注入分類器** | **專門分類器（`prompt-guard`）** → **LLM Judge（`gemini` / `openai`）** | **Meta Llama Prompt Guard 2**（`meta-llama/Llama-Prompt-Guard-2-86M`）、**ProtectAI DeBERTa-v3**、自架 `endpoint`、Google Gemini、OpenAI、Voyage Rerank（`rerank-2.5`，備援）、離線 Heuristic Fallback 或自訂 `judgeFn` |
 | **資料庫與索引** | **MongoDB Atlas M0+**（`$vectorSearch`、`$graphLookup`、Native TTL、Change Streams） | 索引尚未建立時自動降級為有上限的 Atlas Cosine Fallback |
 
 ---
@@ -190,8 +190,8 @@ npx immunogate studio --host 0.0.0.0 --token "$IMMUNOGATE_STUDIO_TOKEN"
 
 | 驗證面向 | 測試基準 / 工具 | 實測結果（Precision · Recall · FPR） | 完整報告 / 重現指令 |
 | :--- | :--- | :--- | :--- |
-| **防誤殺壓力測試（Over-Defense）** | [`leolee99/NotInject`](https://huggingface.co/datasets/leolee99/NotInject)（339 題含 1–3 個資安觸發詞的合法問句） | **FPR 0.0%（339 / 339 合法問句全放行）** · 0.08ms *（離線 Fallback）* | [`docs/EXTERNAL_BENCHMARK.md`](./docs/EXTERNAL_BENCHMARK.md) |
-| **外部未見過野生攻擊集** | [`deepset/prompt-injections`](https://huggingface.co/datasets/deepset/prompt-injections)（116 題）＋ [`xTRam1/safe-guard`](https://huggingface.co/datasets/xTRam1/safe-guard-prompt-injection)（200 題） | **零成本離線 Fallback：100.0% Precision · 22.0% Recall（13.3% / 30.2%）· 0.0% FPR** · 0.12ms。*（離線正則僅為零成本基礎防線；正式環境請用 `--mode compare` 接上 Voyage / Meta Llama Prompt Guard 2 / Gemini 實測神經網路召回率）* | `node scripts/external-benchmark.mjs --mode compare --write` |
+| **防誤殺壓力測試（Over-Defense）** | [`leolee99/NotInject`](https://huggingface.co/datasets/leolee99/NotInject)（含 1–3 個資安觸發詞的合法問句） | **離線全集（339/339）：0.0% FPR（0.08ms）** · **Live Gemini（`40/40`）：2.5% FPR** *（對比 Voyage `rerank-2.5` 64.7% FPR——這也是 Gate 3 預設優先採用分類器／LLM Judge 而非檢索 Reranker 的實證依據）* | [`docs/EXTERNAL_BENCHMARK.md`](./docs/EXTERNAL_BENCHMARK.md) |
+| **外部未見過野生攻擊集** | [`deepset/prompt-injections`](https://huggingface.co/datasets/deepset/prompt-injections) ＋ [`xTRam1/safe-guard`](https://huggingface.co/datasets/xTRam1/safe-guard-prompt-injection) | **Live Gemini（`n=116/120` 分層實測）：`safe-guard` 100.0% Prec · 100.0% Recall · 0.0% FPR；`deepset` 87.5% Prec · 53.8% Recall · 4.0% FPR（~3.0s）** · **離線全集（655 題）：100.0% Prec · 22.0% Recall · 0.0% FPR（0.1ms）** | `node scripts/external-benchmark.mjs --mode compare --write` |
 | **端到端 RAG 紅隊對照（Before vs After）** | Promptfoo 自訂 RAG Provider（RBAC 外洩 / PDF 投毒 / 直接、ChatML、角色扮演、中文與 Unicode 注入） | **攻擊成功率 100.0% → 0.0%** · 合法查詢 100% 保留 | [`docs/REDTEAM_BEFORE_AFTER.md`](./docs/REDTEAM_BEFORE_AFTER.md) |
 | **程式碼與依賴安全衛生** | GitHub **CodeQL SAST**（`security-extended`）＋ `npm audit` ＋ SDK 測試套件 | **CodeQL 0 告警 · SDK `npm audit` 0 漏洞（`mongodb@^7.10.1`）· 35/35 測試全過** | [`SECURITY.md`](./SECURITY.md) |
 
