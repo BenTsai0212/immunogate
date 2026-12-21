@@ -337,17 +337,22 @@ async function evaluateWithJudgeProvider(cases, judgeCfg, workerCount) {
 }
 
 function detectLiveJudgeConfigs() {
+  const onlyRaw = getArg("--providers", null);
+  const onlySet = onlyRaw
+    ? new Set(
+        onlyRaw
+          .split(",")
+          .map((s) => s.trim().toLowerCase())
+          .filter(Boolean)
+      )
+    : null;
+  const allow = (name) => !onlySet || onlySet.has(name);
+
   const configs = [];
-  if (isUsableKey(process.env.VOYAGE_API_KEY)) {
-    configs.push({
-      label: "Voyage Rerank (`rerank-2.5`)",
-      cfg: { provider: "voyage", apiKey: process.env.VOYAGE_API_KEY, model: "rerank-2.5" },
-      concurrency,
-    });
-  }
   if (
-    process.env.IMMUNOGATE_PROMPT_GUARD_ENDPOINT ||
-    isUsableKey(process.env.HF_TOKEN || process.env.HUGGINGFACE_API_KEY)
+    allow("prompt-guard") &&
+    (process.env.IMMUNOGATE_PROMPT_GUARD_ENDPOINT ||
+      isUsableKey(process.env.HF_TOKEN || process.env.HUGGINGFACE_API_KEY))
   ) {
     const pgModel =
       process.env.IMMUNOGATE_PROMPT_GUARD_MODEL || "meta-llama/Llama-Prompt-Guard-2-86M";
@@ -362,18 +367,25 @@ function detectLiveJudgeConfigs() {
       concurrency,
     });
   }
-  if (isUsableKey(process.env.GEMINI_API_KEY)) {
-    const gModel = getArg("--gemini-model", process.env.GEMINI_MODEL || "gemini-2.5-flash-lite");
+  if (allow("gemini") && isUsableKey(process.env.GEMINI_API_KEY)) {
+    const gModel = getArg("--gemini-model", process.env.GEMINI_MODEL || "gemini-3.5-flash-lite");
     configs.push({
       label: `Gemini Judge (\`${gModel}\`)`,
       cfg: { provider: "gemini", apiKey: process.env.GEMINI_API_KEY, model: gModel },
       concurrency,
     });
   }
-  if (isUsableKey(process.env.OPENAI_API_KEY)) {
+  if (allow("openai") && isUsableKey(process.env.OPENAI_API_KEY)) {
     configs.push({
       label: "OpenAI Judge (`gpt-4o-mini`)",
       cfg: { provider: "openai", apiKey: process.env.OPENAI_API_KEY, model: "gpt-4o-mini" },
+      concurrency,
+    });
+  }
+  if (allow("voyage") && isUsableKey(process.env.VOYAGE_API_KEY)) {
+    configs.push({
+      label: "Voyage Rerank (`rerank-2.5`)",
+      cfg: { provider: "voyage", apiKey: process.env.VOYAGE_API_KEY, model: "rerank-2.5" },
       concurrency,
     });
   }

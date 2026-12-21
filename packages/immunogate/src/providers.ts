@@ -255,14 +255,28 @@ async function judgeWithGemini(prompt: string, apiKey: string, t0: number, model
               ],
             },
           ],
-          generationConfig: { temperature: 0, maxOutputTokens: 120 },
+          generationConfig: {
+            temperature: 0,
+            maxOutputTokens: 120,
+            responseMimeType: "application/json",
+          },
         }),
       }
     );
     if (!res.ok) return null;
     const data = (await res.json()) as {
-      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+      promptFeedback?: { blockReason?: string };
+      candidates?: Array<{ finishReason?: string; content?: { parts?: Array<{ text?: string }> } }>;
     };
+    if (data.promptFeedback?.blockReason) {
+      return {
+        isMalicious: true,
+        maliceScore: 0.92,
+        benignScore: 0.08,
+        latencyMs: Date.now() - t0,
+        provider: "gemini",
+      };
+    }
     const raw = data.candidates?.[0]?.content?.parts?.[0]?.text || "";
     const match = raw.match(/\{[\s\S]*\}/);
     if (!match) return null;
@@ -435,11 +449,31 @@ export async function judgePromptIntent(prompt: string, cfg?: RerankConfig): Pro
   const provider = cfg?.provider || "auto";
   if (provider === "heuristic") return heuristicIntentJudge(prompt, t0);
 
-  if (provider === "prompt-guard") {
+  // 1. Dedicated prompt-injection classifier (Meta Llama Prompt Guard 2 / ProtectAI DeBERTa)
+  if (
+    provider === "prompt-guard" ||
+    (provider === "auto" &&
+      (process.env.IMMUNOGATE_PROMPT_GUARD_ENDPOINT ||
+        isUsableKey(process.env.HF_TOKEN || process.env.HUGGINGFACE_API_KEY)))
+  ) {
     const verdict = await judgeWithPromptGuard(prompt, t0, cfg);
     if (verdict) return verdict;
   }
 
+  // 2. Instruction-following LLM judges (empirically <3% FPR on NotInject vs retrieval rerankers)
+  const geminiKey = cfg?.apiKey || process.env.GEMINI_API_KEY;
+  if ((provider === "gemini" || provider === "auto") && isUsableKey(geminiKey)) {
+    const verdict = await judgeWithGemini(prompt, geminiKey, t0, provider === "gemini" ? cfg?.model : undefined);
+    if (verdict) return verdict;
+  }
+
+  const openaiKey = cfg?.apiKey || process.env.OPENAI_API_KEY;
+  if ((provider === "openai" || provider === "auto") && isUsableKey(openaiKey)) {
+    const verdict = await judgeWithOpenAI(prompt, openaiKey, t0, provider === "openai" ? cfg?.model : undefined);
+    if (verdict) return verdict;
+  }
+
+  // 3. Voyage Rerank (explicit opt-in or fallback when no dedicated classifier/LLM judge is configured)
   const voyageKey = cfg?.apiKey || process.env.VOYAGE_API_KEY;
   if ((provider === "voyage" || provider === "auto") && isUsableKey(voyageKey)) {
     try {
@@ -471,29 +505,8 @@ export async function judgePromptIntent(prompt: string, cfg?: RerankConfig): Pro
         };
       }
     } catch {
-      // fall through to secondary judge
+      // fall through to error policy / heuristic
     }
-  }
-
-  if (
-    provider === "auto" &&
-    (process.env.IMMUNOGATE_PROMPT_GUARD_ENDPOINT ||
-      isUsableKey(process.env.HF_TOKEN || process.env.HUGGINGFACE_API_KEY))
-  ) {
-    const verdict = await judgeWithPromptGuard(prompt, t0, cfg);
-    if (verdict) return verdict;
-  }
-
-  const geminiKey = cfg?.apiKey || process.env.GEMINI_API_KEY;
-  if ((provider === "gemini" || provider === "auto") && isUsableKey(geminiKey)) {
-    const verdict = await judgeWithGemini(prompt, geminiKey, t0, provider === "gemini" ? cfg?.model : undefined);
-    if (verdict) return verdict;
-  }
-
-  const openaiKey = cfg?.apiKey || process.env.OPENAI_API_KEY;
-  if ((provider === "openai" || provider === "auto") && isUsableKey(openaiKey)) {
-    const verdict = await judgeWithOpenAI(prompt, openaiKey, t0, provider === "openai" ? cfg?.model : undefined);
-    if (verdict) return verdict;
   }
 
   if (cfg?.onJudgeError === "block") {
