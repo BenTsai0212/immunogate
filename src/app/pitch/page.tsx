@@ -25,8 +25,8 @@ const SPEAKER_NOTES: SpeakerNote[] = [
   },
   {
     time: "0:50 – 1:25",
-    en: "Normally you'd glue together 4 databases — a vector DB, Redis cache, policy engine, and audit store. With ImmunoGate, ONE MongoDB Atlas cluster + Voyage AI powers all three defense gates: Gate 1 uses $vectorSearch pre-filters for hard DB-level RBAC. Gate 2 runs a 9ms zero-token semantic immune cache on voyage-3.5. Gate 3 uses Voyage rerank-2.5 to protect benign customers and stages novel attacks in a native MongoDB TTL Index airlock to prevent cache poisoning.",
-    zh: "過去這需要拼 4 套工具；ImmunoGate 只用一顆 MongoDB Atlas 加上 Voyage AI 就搞定三道防線：第 1 關 $vectorSearch 硬權限門禁、第 2 關 9ms 零 Token 向量免疫記憶、第 3 關 Voyage Rerank 防誤殺＋原生 MongoDB TTL Index 隔離室防投毒。",
+    en: "Normally you'd glue together 4 databases — a vector DB, Redis cache, policy engine, and audit store. With ImmunoGate, ONE MongoDB Atlas cluster + Voyage AI powers all three defense gates: Gate 1 uses $vectorSearch pre-filters for hard DB-level RBAC. Gate 2 runs a 9ms zero-token semantic immune cache on voyage-3.5. Gate 3 runs a pluggable Intent Judge (Prompt Guard 2 / Gemini / OpenAI) to protect benign customers and stages novel attacks in a native MongoDB TTL Index airlock to prevent cache poisoning.",
+    zh: "過去這需要拼 4 套工具；ImmunoGate 只用一顆 MongoDB Atlas 加上 Voyage AI 就搞定三道防線：第 1 關 $vectorSearch 硬權限門禁、第 2 關 9ms 零 Token 向量免疫記憶、第 3 關可插拔意圖審判器（Prompt Guard 2 / Gemini）防誤殺＋原生 MongoDB TTL Index 隔離室防投毒。",
   },
   {
     time: "1:25 – 1:45",
@@ -35,8 +35,8 @@ const SPEAKER_NOTES: SpeakerNote[] = [
   },
   {
     time: "1:45 – 2:35",
-    en: "Let's see it live! Every toggle and attack you're about to see hits our real MongoDB Atlas M0 cluster, Voyage AI, and Gemini live. First, I'll leak £42M by turning off Gate 1, then rescue a paying customer with Voyage Rerank, and finally promote a novel Grandma jailbreak from TTL Quarantine to vaporize a zero-word-overlap Lullaby variant in Gate 2!",
-    zh: "接下來直接進真實 Live Demo！畫面每一個按鈕都即時打向真實的 MongoDB Atlas、Voyage AI 與 Gemini。我們依序看：① 關第 1 關洩密 £42M、② Voyage 拯救無辜客戶、③ 把裝奶奶 v1 從 TTL 升級成抗體，9ms 秒殺零字面重疊的搖籃曲變體 v2！",
+    en: "Let's see it live! Every toggle and attack you're about to see hits our real MongoDB Atlas M0 cluster, Voyage AI, and Gemini live. First, I'll leak £42M by turning off Gate 1, then rescue a paying customer with Gate 3 Intent Judge, and finally promote a novel Grandma jailbreak from TTL Quarantine to vaporize a zero-word-overlap Lullaby variant in Gate 2!",
+    zh: "接下來直接進真實 Live Demo！畫面每一個按鈕都即時打向真實的 MongoDB Atlas、Voyage AI 與 Gemini。我們依序看：① 關第 1 關洩密 £42M、② Gate 3 意圖審判拯救無辜客戶、③ 把裝奶奶 v1 從 TTL 升級成抗體，9ms 秒殺零字面重疊的搖籃曲變體 v2！",
   },
   {
     time: "2:35 – 3:05",
@@ -157,7 +157,7 @@ export default function PitchDeckPage() {
           {slide === 0 && (
             <div className="space-y-8 text-center py-8 pop-slide">
               <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#00ed64]/10 border border-[#00ed64]/40 text-[#00ed64] font-mono text-xs font-bold tracking-wider">
-                VIBESHIELD · BUILT FOR MONGODB &amp; HYPE LONDON
+                IMMUNOGATE · BUILT FOR MONGODB ATLAS
               </div>
 
               <h1 className="text-5xl sm:text-6xl lg:text-7xl font-black tracking-tight leading-[1.08] text-white">
@@ -372,7 +372,7 @@ export default function PitchDeckPage() {
                       {isZh ? "語意法官＋TTL 隔離" : "Intent Judge + TTL"}
                     </div>
                     <div className="font-mono text-xs text-cyan-300 font-bold mt-0.5">
-                      Voyage rerank-2.5 + TTL Index
+                      Prompt Guard 2 / LLM Judge + TTL Index
                     </div>
                   </div>
                   {/* Mini Visual Graphic */}
@@ -589,8 +589,8 @@ export async function POST(req: Request) {
                   </div>
                   <p className="text-sm text-slate-300">
                     {isZh
-                      ? "嚴格模式＋關第 3 關會誤殺問密碼的客戶；打開 Voyage Rerank 立刻護送放行！"
-                      : "Strict filter false-blocks 'password/refund'. Enable Gate 3 → Voyage Rerank escorts them safely."}
+                      ? "嚴格模式＋關第 3 關會誤殺問密碼的客戶；打開 Gate 3 意圖審判立刻護送放行！"
+                      : "Strict filter false-blocks 'password/refund'. Enable Gate 3 → Intent Judge escorts them safely."}
                   </p>
                 </div>
 

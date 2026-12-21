@@ -4,13 +4,16 @@
   "publishConfig": {
     "access": "public"
   },
-  "description": "Self-healing RAG security & governance layer for MongoDB Atlas — deterministic RBAC $vectorSearch pre-filtering, semantic immune memory, calibrated TTL airlock & $graphLookup threat graph.",
+  "description": "Database-layer RAG access control & governance for MongoDB Atlas — deterministic $vectorSearch RBAC pre-filtering, zero-token semantic attack cache, pluggable Prompt Guard 2 / LLM Gate 3 judges, calibrated TTL airlock & native $graphLookup threat graph.",
   "keywords": [
     "mongodb",
     "mongodb-atlas",
     "atlas",
     "vector-search",
+    "rbac",
+    "access-control",
     "voyage-ai",
+    "prompt-guard",
     "ai-security",
     "guardrails",
     "prompt-injection",

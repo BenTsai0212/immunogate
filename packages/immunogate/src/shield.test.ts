@@ -823,7 +823,7 @@ test("ADR 0013: switching embedding model auto-invalidates drifted antibodies an
     userRole: "guest",
   });
   assert.equal(verdict.allowed, true);
-  assert.ok(warnings.some((w) => /ADR 0013 Model Drift/i.test(w)));
+  assert.ok(warnings.some((w) => /Model Drift/i.test(w)));
 
   const antibodies = await v2Shield.listAntibodies(20);
   const drifted = antibodies.find((a) => a._id === ab._id);

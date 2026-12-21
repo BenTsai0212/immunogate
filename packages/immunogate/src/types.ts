@@ -90,7 +90,7 @@ export interface VibeShieldConfig {
   db?: Db;
   /** Embedding provider configuration (Voyage AI, OpenAI, Gemini, or auto). */
   embedding?: EmbeddingConfig;
-  /** Intent / Rerank provider configuration (Voyage Rerank, Gemini, OpenAI, heuristic, or auto). */
+  /** Gate 3 Intent Judge configuration (Prompt Guard 2, Gemini, OpenAI, Voyage Rerank fallback, heuristic, or auto). */
   rerank?: RerankConfig;
   /** Custom collection names (defaults to enterprise_docs, immune_memory, quarantine_patterns, guardrail_policies, attack_events, prompt_cache, antibody_audit_log, benign_exceptions). */
   collections?: Partial<CollectionNames>;

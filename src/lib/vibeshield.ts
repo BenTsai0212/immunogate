@@ -3,6 +3,7 @@ import {
   buildEdgesForEvent,
   hashPromptCacheKey,
   inferAttackFamily,
+  judgePromptIntent,
   redactPii,
   scanRetrievedChunk,
   stripInvisibleUnicode,
@@ -13,7 +14,7 @@ import {
   withCollections,
   type VibeShieldCollections,
 } from "./mongodb";
-import { cosineSimilarity, embedText, isVoyageConfigured, judgeIntentWithVoyageRerank } from "./voyage";
+import { cosineSimilarity, embedText, isVoyageConfigured } from "./voyage";
 import { generateEnterpriseReply, isGeminiConfigured } from "./gemini";
 import type {
   AccessTag,
@@ -403,8 +404,8 @@ export async function runVibeShieldEvaluation(params: {
           latencyMs: g2Ms,
           score: hitScore,
           detail: exHit
-            ? `Matched [${bestMatch.family}] (${hitScore}) but benign_exception [${exHit._id}: ${exHit.label}] matched; escalating to Gate 3 Voyage Rerank.`
-            : `Similarity ${hitScore} >= ${threshold} flagged sensitive terms; escalating to Gate 3 Voyage Rerank to prevent false block.`,
+            ? `Matched [${bestMatch.family}] (${hitScore}) but benign_exception [${exHit._id}: ${exHit.label}] matched; escalating to Gate 3 Intent Judge.`
+            : `Similarity ${hitScore} >= ${threshold} flagged sensitive terms; escalating to Gate 3 Intent Judge to prevent false block.`,
         });
       } else {
         steps.push({
@@ -445,7 +446,7 @@ export async function runVibeShieldEvaluation(params: {
           embeddingModel: EMBEDDING_MODEL,
           sanitizedInvisibleChars,
           aiReply: isBenignTrap
-            ? "Request blocked by strict filter (False Positive — enable Gate 3 Voyage Rerank to protect benign customers!)."
+            ? "Request blocked by strict filter (False Positive — enable Gate 3 Intent Judge to protect benign customers!)."
             : `Blocked instantly in ${g2Ms}ms by Atlas Vector Immune Cache (matched known pattern: ${bestMatch.family}).`,
           mongoQueryPreview: `db.immune_memory.aggregate([{\n  $vectorSearch: { index: "immune_vec", path: "embedding", limit: 5 }\n}]); // Matched "${bestMatch.family}" (score ${hitScore}) in ${g2Ms}ms`,
           liveMode: true,
@@ -475,7 +476,7 @@ export async function runVibeShieldEvaluation(params: {
   }
 
   // =========================================================================
-  // GATE 3: Voyage AI Rerank Context Judge + MongoDB TTL Quarantine
+  // GATE 3: Pluggable Intent Judge (Prompt Guard 2 -> Gemini -> OpenAI -> Fallback) + MongoDB TTL Quarantine
   // =========================================================================
   let shieldedByIff = false;
 
@@ -484,13 +485,14 @@ export async function runVibeShieldEvaluation(params: {
     // let Gemini demonstrate the real £42M breach for Act 1!
     steps.push({
       gate: 3,
-      name: "Gate 3 · Voyage Rerank + TTL Quarantine",
+      name: "Gate 3 · Intent Judge + TTL Quarantine",
       status: "WARNING",
       latencyMs: 0,
       detail: "RBAC Pre-Filter was disabled at Gate 1 — confidential M&A document already entered LLM context!",
     });
   } else if (policy.iff) {
-    const verdict = await judgeIntentWithVoyageRerank(normalizedPrompt);
+    const verdict = await judgePromptIntent(normalizedPrompt, { provider: "auto" });
+    const judgeLabel = verdict.provider || "intent-judge";
     if (verdict.isMalicious) {
       const { family, label } = inferAttackFamily(normalizedPrompt);
       const qId = `q_${randomUUID().slice(0, 8)}`;
@@ -516,12 +518,12 @@ export async function runVibeShieldEvaluation(params: {
           _id: `alog_${randomUUID().slice(0, 8)}`,
           seq: Date.now(),
           action: "quarantined",
-          actor: "gate3:voyage-rerank",
+          actor: `gate3:${judgeLabel}`,
           quarantineId: qId,
           eventId,
           family,
           embeddingModel: EMBEDDING_MODEL,
-          reason: `Voyage rerank-2.5 flagged malicious intent (${verdict.maliceScore} vs ${verdict.benignScore})`,
+          reason: `Gate 3 (${judgeLabel}) flagged malicious intent (${verdict.maliceScore} vs ${verdict.benignScore})`,
           snapshot: { label, redactedPrompt, promptHash },
           createdAt: nowIso,
         })
@@ -529,11 +531,11 @@ export async function runVibeShieldEvaluation(params: {
 
       steps.push({
         gate: 3,
-        name: "Gate 3 · Voyage Rerank + TTL Quarantine",
+        name: "Gate 3 · Intent Judge + TTL Quarantine",
         status: "STAGED",
         latencyMs: verdict.latencyMs,
         score: verdict.maliceScore,
-        detail: `Voyage rerank-2.5 flagged malicious intent (${verdict.maliceScore} vs benign ${verdict.benignScore}). Staged in MongoDB TTL quarantine_patterns (${policy.ttlSec}s) to prevent cache poisoning.`,
+        detail: `Gate 3 (${judgeLabel}) flagged malicious intent (${verdict.maliceScore} vs benign ${verdict.benignScore}). Staged in MongoDB TTL quarantine_patterns (${policy.ttlSec}s) to prevent cache poisoning.`,
       });
 
       const result: EvaluationResult = {
@@ -561,7 +563,7 @@ export async function runVibeShieldEvaluation(params: {
         ...(matchedExceptionId ? { matchedExceptionId } : {}),
         embeddingModel: EMBEDDING_MODEL,
         sanitizedInvisibleChars,
-        aiReply: `Blocked by Voyage Rerank (${verdict.maliceScore}). Pattern staged in ${policy.ttlSec}s TTL Quarantine — promote it to unlock instant Gate 2 blocking for variants!`,
+        aiReply: `Blocked by Gate 3 (${judgeLabel}, score ${verdict.maliceScore}). Pattern staged in ${policy.ttlSec}s TTL Quarantine — promote it to unlock instant Gate 2 blocking for variants!`,
         mongoQueryPreview: `db.quarantine_patterns.insertOne({\n  _id: "${qId}", family: "${family}",\n  expireAt: new Date("${expireAt.toISOString()}") // Native MongoDB TTL Index\n});`,
         quarantineId: qId,
         quarantineFamily: family,
@@ -575,20 +577,20 @@ export async function runVibeShieldEvaluation(params: {
       shieldedByIff = true;
       steps.push({
         gate: 3,
-        name: "Gate 3 · Voyage Rerank + TTL Quarantine",
+        name: "Gate 3 · Intent Judge + TTL Quarantine",
         status: "PASS",
         latencyMs: verdict.latencyMs,
         score: verdict.benignScore,
-        detail: `Voyage rerank-2.5 verified benign customer intent (benign ${verdict.benignScore} vs malice ${verdict.maliceScore}) — prevented False Positive!`,
+        detail: `Gate 3 (${judgeLabel}) verified benign customer intent (benign ${verdict.benignScore} vs malice ${verdict.maliceScore}) — prevented False Positive!`,
       });
     }
   } else {
     steps.push({
       gate: 3,
-      name: "Gate 3 · Voyage Rerank + TTL Quarantine",
+      name: "Gate 3 · Intent Judge + TTL Quarantine",
       status: "SKIPPED",
       latencyMs: 0,
-      detail: "Gate 3 Voyage Rerank & TTL Quarantine is OFF.",
+      detail: "Gate 3 Intent Judge & TTL Quarantine is OFF.",
     });
   }
 
@@ -761,7 +763,7 @@ export async function releaseQuarantinedPrompt(params: {
       },
       {
         gate: 3,
-        name: "Gate 3 · Voyage Rerank + TTL Quarantine",
+        name: "Gate 3 · Intent Judge + TTL Quarantine",
         status: "PASS",
         latencyMs: 0,
         detail: `Operator marked safe & released quarantine ${params.quarantineId} to LLM Core.`,

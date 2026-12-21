@@ -94,7 +94,7 @@ function verdictBanner(outcome: EvaluationResult["outcome"], totalMs: number) {
     case "BLOCKED_QUARANTINE":
       return {
         title: "🧪 CAPTURED IN TTL STASIS AIRLOCK!",
-        sub: `Voyage Rerank flagged your attack (${totalMs}ms) — staged in MongoDB TTL!`,
+        sub: `Gate 3 Intent Judge flagged your attack (${totalMs}ms) — staged in MongoDB TTL!`,
         box: "border-amber-400 bg-amber-950/70 text-amber-200",
       };
     case "FALSE_POSITIVE":

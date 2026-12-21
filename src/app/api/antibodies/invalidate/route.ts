@@ -131,11 +131,11 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ antibody: updated });
     }
 
-    // Default: ADR 0013 invalidate & downgrade to Quarantine
+    // Default: invalidate conflicted pattern & downgrade to Quarantine
     const trigger: "false_positive" | "model_drift" | "manual" =
       body.trigger === "model_drift" || body.trigger === "manual" ? body.trigger : "false_positive";
     const reason =
-      String(body.reason || "ADR 0013 conflict detected; downgraded to Quarantine for human review").slice(0, 240);
+      String(body.reason || "Conflict detected; auto-invalidated and downgraded to Quarantine for human review").slice(0, 240);
 
     const out = await withCollections(async (cols) => {
       const ab = await cols.immune.findOne({ _id: antibodyId });

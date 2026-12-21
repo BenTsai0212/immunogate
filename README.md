@@ -10,7 +10,7 @@
 <p align="left"><strong>English</strong> · <a href="./README.zh-TW.md">繁體中文</a></p>
 
 > **Your RAG knowledge base is a new attack surface — enforce access control at the database layer, not the system prompt.**  
-> ImmunoGate is an open-source, single-database security and governance layer for **MongoDB Atlas** TypeScript / Next.js RAG apps: deterministic `$vectorSearch` RBAC pre-filtering, pluggable prompt-injection judges (**Voyage Rerank**, **Meta Llama Prompt Guard 2**, Gemini, OpenAI), human-calibrated quarantine governance with mandatory 1-in-5 spot-checks, and native `$graphLookup` threat lineage in 5 lines of code.
+> ImmunoGate is an open-source, single-database security and governance layer for **MongoDB Atlas** TypeScript / Next.js RAG apps: deterministic `$vectorSearch` RBAC pre-filtering, ~9ms zero-token semantic attack caching (`voyage-3.5`), pluggable prompt-injection judges (**Meta Llama Prompt Guard 2**, Gemini, OpenAI), human-calibrated quarantine governance with mandatory 1-in-5 spot-checks, and native `$graphLookup` threat lineage in 5 lines of code.
 
 <p align="center">
   <a href="https://immunogate.vercel.app">
@@ -33,9 +33,9 @@ Stateless text firewalls cannot see your database permissions, and naive auto-le
 | **Anti-Poisoning & Anti-False-Positive Governance** | ✖ | ✖ (stateless / binary) | **✓ Native TTL Airlock · 1-in-5 human spot-check · auto-invalidation on FP/model switch** |
 | **Attack Lineage & Threat Graph (`$graphLookup`)** | ✖ | ✖ | **✓ Native MongoDB `$graphLookup` (0 extra graph DB)** |
 | **Privacy & Data Residency** | Yours | Prompts sent to 3rd-party SaaS | **✓ 100% in your Atlas DB (`redactPii()` + tiered Native TTL)** |
-| **Pluggable Detection Judges** | — | Single vendor | **✓ Meta Llama Prompt Guard 2 · Voyage Rerank · Gemini · OpenAI · custom `judgeFn`** |
+| **Pluggable Detection Judges** | — | Single vendor | **✓ Meta Llama Prompt Guard 2 · ProtectAI DeBERTa · Gemini · OpenAI · custom `judgeFn`** |
 
-> **Complementary by design:** ImmunoGate is not trying to replace dedicated prompt-injection classifiers — plug **Meta Llama Prompt Guard 2**, **ProtectAI DeBERTa**, **Voyage Rerank**, or any custom classifier into Gate 3 while ImmunoGate provides deterministic DB RBAC, cost-saving attack cache, human-calibrated governance, and immutable auditability.
+> **Complementary by design:** ImmunoGate is not trying to replace dedicated prompt-injection classifiers — plug **Meta Llama Prompt Guard 2**, **ProtectAI DeBERTa**, **Gemini**, **OpenAI**, or any custom classifier into Gate 3 while **Voyage `voyage-3.5` embeddings** + MongoDB Atlas provide deterministic DB RBAC, a ~9ms zero-token attack cache, human-calibrated governance, and immutable auditability.
 
 ---
 
@@ -50,7 +50,7 @@ flowchart LR
     G1 --> G2["Gate 2 · Semantic Cost Cache<br/>~9ms DB Lookup · 0 LLM Tokens"]
     G2 -- "Known Pattern Hit" --> B2["Blocked Instantly"]
     G2 -- "Scoped Exception" --> G3
-    G2 -- "Cache Miss" --> G3["Gate 3 · Pluggable Judge + TTL Airlock<br/>Prompt Guard 2 / Voyage / LLM"]
+    G2 -- "Cache Miss" --> G3["Gate 3 · Pluggable Judge + TTL Airlock<br/>Prompt Guard 2 / Gemini / OpenAI"]
     G3 -- "Benign Verified" --> LLM["Your LLM<br/>wrapUntrustedContext()"]
     G3 -- "Novel Exploit" --> TTL["quarantine_patterns<br/>Native TTL Index (expireAt)"]
     TTL --> WB["Calibrated Human Workbench<br/>3-Way Verdict · 1/5 Mandatory Spot-Check"]

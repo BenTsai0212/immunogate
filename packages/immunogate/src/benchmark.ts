@@ -724,8 +724,8 @@ export function formatBenchmarkMarkdown(report: BenchmarkReport): string {
     `## Methodology & Honest Caveats`,
     ``,
     `- **Local mode (\`--mode local\`)** evaluates ImmunoGate's deterministic Unicode sanitizer, poisoned RAG chunk scanner, 256-dim local cosine antibody matching against the 16 OWASP starter antibodies, and heuristic Gate 3 classifier with zero external network calls (sub-millisecond latency).`,
-    `- **Live mode (\`--mode live\`)** evaluates end-to-end against your real MongoDB Atlas cluster (\`$vectorSearch\`) and Voyage AI (\`voyage-3.5\` + \`rerank-2.5\`), capturing real network + embedding + rerank latency and semantic recall on unseen paraphrases.`,
-    `- Always supplement synthetic benchmarks with domain-specific traffic and ADR 0008 calibrated human spot-checks before enabling semi-auto promotion in production.`,
+    `- **Live mode (\`--mode live\`)** evaluates end-to-end against your real MongoDB Atlas cluster (\`$vectorSearch\`), embeddings (\`voyage-3.5\` / OpenAI / Gemini), and configured Gate 3 judge (\`prompt-guard\` / \`gemini\` / \`openai\` / fallback), capturing real network + embedding + judge latency and semantic recall on unseen paraphrases.`,
+    `- Always supplement synthetic benchmarks with domain-specific traffic and calibrated human spot-checks (mandatory 1-in-5 review) before enabling semi-auto promotion in production.`,
     ``
   );
 

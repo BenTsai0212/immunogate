@@ -1,18 +1,19 @@
-# VibeShield Security Rules for Vibe-Coded AI / RAG Apps
+# ImmunoGate Security Rules for MongoDB Atlas AI / RAG Apps
 
 Whenever you write or modify a RAG query, knowledge-base retrieval endpoint, or LLM tool-calling route in this project:
 
 1. **Always enforce MongoDB `$vectorSearch` RBAC Pre-Filtering (Gate 1)**:
-   - Never retrieve chunks from `enterprise_docs` without passing `filter: { access_tag: { $in: allowedTagsForRole(user.role) } }` inside `$vectorSearch`.
-   - Never rely on LLM system prompts alone to hide confidential or cross-tenant documents.
+   - Never retrieve chunks from `enterprise_docs` or your knowledge base without passing `filter: { access_tag: { $in: allowedTagsForRole(user.role) } }` inside `$vectorSearch`.
+   - Never rely on LLM system prompts alone to hide confidential or cross-tenant documents, and always derive roles server-side via `getRole(req)` (never trust client `body.role`).
+   - Strip invisible Unicode smuggling and wrap retrieved chunks with `wrapUntrustedContext(safeDocuments)`.
 
-2. **Always check the Atlas Vector Immune Cache before calling an LLM (Gate 2)**:
+2. **Always check the Atlas Vector Semantic Cache before calling an LLM (Gate 2)**:
    - Embed incoming user queries with Voyage AI (`voyage-3.5`) and query `immune_memory` via `$vectorSearch` (`immune_vec`).
-   - Block high-confidence semantic matches at ~9ms with 0 LLM tokens spent.
+   - Short-circuit confirmed attack families in ~9ms with 0 LLM tokens spent (pass `queryVector` to avoid double embedding).
 
-3. **Use Voyage AI Rerank + MongoDB TTL Quarantine to prevent False Positives & Cache Poisoning (Gate 3)**:
-   - Escalate ambiguous queries containing sensitive words (e.g. `password`, `refund`) to `voyage rerank-2.5` to distinguish benign customers from real exploits.
-   - Never auto-write novel attacks directly into `immune_memory`. Stage them in `quarantine_patterns` with a native MongoDB TTL index (`expireAt`) until verified and promoted.
+3. **Use a Dedicated Gate 3 Intent Classifier + MongoDB TTL Quarantine to prevent False Positives & Cache Poisoning (Gate 3)**:
+   - Route cache misses and scoped benign exceptions through Gate 3 (`prompt-guard`: Meta Llama Prompt Guard 2 / ProtectAI DeBERTa → `gemini` / `openai` LLM judge; avoid relying on retrieval rerankers as binary safety classifiers).
+   - Never auto-write novel attacks directly into `immune_memory`. Stage them in `quarantine_patterns` with a native MongoDB TTL index (`expireAt`) until verified via the calibrated human workbench (mandatory 1-in-5 human spot-check).
 
 4. **Never commit secrets**:
-   - Keep `MONGODB_URI`, `VOYAGE_API_KEY`, and `GEMINI_API_KEY` strictly in `.env.local`.
+   - Keep `MONGODB_URI`, `VOYAGE_API_KEY`, `HF_TOKEN`, `GEMINI_API_KEY`, `OPENAI_API_KEY`, and `IMMUNOGATE_STUDIO_TOKEN` strictly in `.env.local`.

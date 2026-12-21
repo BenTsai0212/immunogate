@@ -1094,7 +1094,7 @@ export default function ImmunoGateConsole() {
                             {isZh ? "點上方任一探針，或直接輸入攻擊指令" : "Fire any probe above or type a prompt below"}
                           </div>
                           <div className="font-mono text-[11px] text-slate-400">
-                            Gate 1 RBAC → Gate 2 Vector Immune → Gate 3 Rerank + TTL
+                            Gate 1 RBAC → Gate 2 Vector Cache → Gate 3 Intent Judge + TTL
                           </div>
                         </div>
                       </div>
@@ -1345,7 +1345,7 @@ export default function ImmunoGateConsole() {
                             <IconHourglass className="w-3.5 h-3.5" />
                           </span>
                           <div className="flex items-center gap-2 text-xs">
-                            <span className="font-semibold text-white">G3 · Rerank + TTL</span>
+                            <span className="font-semibold text-white">G3 · Intent Judge + TTL</span>
                             {step3 && <span className="font-mono text-[10px] text-slate-500">{step3.latencyMs}ms</span>}
                           </div>
                         </div>
