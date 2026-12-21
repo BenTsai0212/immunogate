@@ -132,10 +132,10 @@ export default function ThreatGraphView({
   const positions = useMemo(() => {
     const colX: Record<ThreatNodeType, number> = {
       family: 96,
-      antibody: 256,
-      event: 430,
-      doc: 604,
-      session: 752,
+      antibody: 286,
+      event: 490,
+      doc: 694,
+      session: 884,
     };
     const map = new Map<string, { x: number; y: number }>();
     const height = 520;
@@ -586,11 +586,11 @@ export default function ThreatGraphView({
             </span>
           </div>
 
-          <svg viewBox="0 0 850 540" className="w-full h-[540px] block">
+          <svg viewBox="0 0 980 540" className="w-full h-[540px] block">
             <g transform={`translate(${pan.x}, ${pan.y}) scale(${zoom})`}>
               {/* Column guide labels */}
               {NODE_ORDER.map((type, idx) => {
-                const xs = [96, 256, 430, 604, 752];
+                const xs = [96, 286, 490, 694, 884];
                 return (
                   <text
                     key={type}
@@ -780,6 +780,7 @@ export default function ThreatGraphView({
                       </text>
                     )}
 
+                    <title>{node.label}</title>
                     <text
                       x={p.x}
                       y={p.y + r + 14}
@@ -789,7 +790,13 @@ export default function ThreatGraphView({
                       fontWeight={isSelected ? 700 : 500}
                       fontFamily="ui-monospace,monospace"
                     >
-                      {isSelected ? node.label.slice(0, 34) : node.shortLabel}
+                      {isSelected
+                        ? node.label.length > 30
+                          ? `${node.label.slice(0, 29)}…`
+                          : node.label
+                        : node.shortLabel.length > 18
+                          ? `${node.shortLabel.slice(0, 17)}…`
+                          : node.shortLabel}
                     </text>
                   </g>
                 );

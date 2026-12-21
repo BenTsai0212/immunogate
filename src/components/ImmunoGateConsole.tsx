@@ -190,7 +190,7 @@ function IconChevron({ open }: { open: boolean }) {
 }
 
 export default function ImmunoGateConsole() {
-  const [lang, setLang] = useState<Lang>("zh");
+  const [lang, setLang] = useState<Lang>("en");
   const [workspace, setWorkspace] = useState<WorkspaceId>("shield");
   const [intelSubTab, setIntelSubTab] = useState<IntelSubTab>("graph");
   const [verifySubTab, setVerifySubTab] = useState<VerifySubTab>("benchmark");
@@ -199,6 +199,7 @@ export default function ImmunoGateConsole() {
   // Cross-workspace deep-link state
   const [graphFocusNodeId, setGraphFocusNodeId] = useState<string | null>(null);
   const [historySearchSeed, setHistorySearchSeed] = useState<string>("");
+  const [previewPromotedFamilies, setPreviewPromotedFamilies] = useState<string[]>([]);
 
   // Persistent Top Immune Loop live telemetry badges
   const [airlockCounts, setAirlockCounts] = useState({ pending: 3, spotChecks: 1, semiAuto: 1 });
@@ -272,6 +273,10 @@ export default function ImmunoGateConsole() {
 
   useEffect(() => {
     if (typeof window !== "undefined") {
+      const savedLang = window.localStorage.getItem("immunogate_lang");
+      if (savedLang === "en" || savedLang === "zh") {
+        setLang(savedLang);
+      }
       const existing = window.sessionStorage.getItem("immunogate_session_id");
       if (existing) {
         sessionIdRef.current = existing;
@@ -372,6 +377,18 @@ export default function ImmunoGateConsole() {
       const { ok, data } = await postJson("/api/evaluate", {
         ...params,
         sessionId: sessionIdRef.current || undefined,
+        ...(!configured.liveMode
+          ? {
+              previewPolicy: {
+                rbac: policy.rbac,
+                cache: policy.cache,
+                mode: policy.mode,
+                iff: policy.iff,
+                ttlSec: policy.ttlSec,
+              },
+              previewPromotedFamilies,
+            }
+          : {}),
       });
       if (!ok) {
         setBannerErr(String(data.error || "Evaluation failed"));
@@ -427,6 +444,30 @@ export default function ImmunoGateConsole() {
     setBusyId(quarantineId);
     setBannerErr(null);
     try {
+      const targetQ = quarantineList.find((q) => q._id === quarantineId);
+      if (!configured.liveMode || quarantineId.startsWith("q_prev_")) {
+        const fam = targetQ?.family || "social_engineering_roleplay";
+        setPreviewPromotedFamilies((prev) => (prev.includes(fam) ? prev : [...prev, fam]));
+        setAntibodies((prev) => [
+          {
+            _id: `ab_prev_${Date.now().toString(36)}`,
+            family: fam,
+            label: targetQ?.label || fam,
+            sample_prompt: targetQ?.sample_prompt || "",
+            promoted_by: "preview_operator",
+            status: "active",
+            embeddingModel: "preview-sim",
+            createdAt: new Date().toISOString(),
+          },
+          ...prev,
+        ]);
+        setQuarantineList((prev) => prev.filter((q) => q._id !== quarantineId));
+        setHasPromotedOnce(true);
+        setJustPromoted(true);
+        setTimeout(() => setJustPromoted(false), 6000);
+        return;
+      }
+
       const { ok, data } = await postJson("/api/promote", {
         quarantineId,
         promotedBy: "playground_operator",
@@ -451,6 +492,10 @@ export default function ImmunoGateConsole() {
     setBusyId(quarantineId);
     setBannerErr(null);
     try {
+      if (!configured.liveMode || quarantineId.startsWith("q_prev_")) {
+        setQuarantineList((prev) => prev.filter((q) => q._id !== quarantineId));
+        return;
+      }
       const targetRole = selectedResult?.role || callerRole;
       const targetPrompt =
         quarantineList.find((q) => q._id === quarantineId)?.sample_prompt ||
@@ -548,16 +593,19 @@ export default function ImmunoGateConsole() {
     setIsResetting(true);
     setBannerErr(null);
     try {
+      setPreviewPromotedFamilies([]);
       const { ok, data } = await postJson("/api/reset");
       if (ok) {
         if (data.policy) setPolicy(data.policy as GuardrailPolicy);
         if (Array.isArray(data.antibodies)) setAntibodies(data.antibodies as StudioAntibodyItem[]);
-        setQuarantineList([]);
-        setChatHistory([]);
-        setSelectedEventId(null);
-        setJustPromoted(false);
-        setHasPromotedOnce(false);
+      } else {
+        setPolicy(DEFAULT_POLICY_CLIENT);
       }
+      setQuarantineList([]);
+      setChatHistory([]);
+      setSelectedEventId(null);
+      setJustPromoted(false);
+      setHasPromotedOnce(false);
     } finally {
       setIsResetting(false);
     }
@@ -855,7 +903,15 @@ export default function ImmunoGateConsole() {
 
             <button
               type="button"
-              onClick={() => setLang((l) => (l === "en" ? "zh" : "en"))}
+              onClick={() =>
+                setLang((l) => {
+                  const next = l === "en" ? "zh" : "en";
+                  if (typeof window !== "undefined") {
+                    window.localStorage.setItem("immunogate_lang", next);
+                  }
+                  return next;
+                })
+              }
               className="px-2 py-1 rounded-lg border border-[var(--border)] bg-[#041a25] text-slate-200 hover:text-white font-mono text-[10.5px] font-bold cursor-pointer"
             >
               {lang === "en" ? "繁中" : "EN"}
@@ -1010,8 +1066,14 @@ export default function ImmunoGateConsole() {
                         {isZh ? "受保護的企業 RAG 對話流" : "Protected Enterprise RAG Stream"}
                       </span>
                     </div>
-                    <span className="font-mono text-[10px] text-slate-400">
-                      {configured.liveMode ? "LIVE ATLAS + VOYAGE" : "SANDBOX"}
+                    <span
+                      className={`font-mono text-[10px] px-2 py-0.5 rounded-md border ${
+                        configured.liveMode
+                          ? "bg-[#00ED64]/10 border-[#00ED64]/35 text-[#00ED64]"
+                          : "bg-amber-500/10 border-amber-400/35 text-amber-300"
+                      }`}
+                    >
+                      {configured.liveMode ? "LIVE ATLAS + VOYAGE" : "PREVIEW SIM"}
                     </span>
                   </div>
 
