@@ -5,7 +5,9 @@ import type {
   AntibodyAuditAction,
   BenignExceptionPatternType,
   GuardDecision,
+  InvalidationTrigger,
   PolicyPatch,
+  ThreatNodeType,
 } from "./types.js";
 
 async function readJsonBody(req: IncomingMessage): Promise<Record<string, unknown>> {
@@ -84,6 +86,11 @@ function renderStudioHtml(dbName: string): string {
     tr.ev-row:hover { background:#0a2232; }
     .hidden { display:none !important; }
     .truncate { max-width:380px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .graph-shell { display:grid; grid-template-columns:1.55fr 1fr; gap:16px; }
+    @media (max-width:960px) { .graph-shell { grid-template-columns:1fr; } }
+    .graph-stage { background:radial-gradient(circle at 1px 1px,#133244 1px,#03121b 0); background-size:22px 22px; border:1px solid var(--border); border-radius:14px; min-height:460px; overflow:hidden; position:relative; }
+    .chip { display:inline-flex; align-items:center; gap:5px; font-family:ui-monospace,monospace; font-size:11px; padding:4px 9px; border-radius:999px; border:1px solid var(--border); background:var(--box); color:var(--text); cursor:pointer; }
+    .chip.off { opacity:.4; }
   </style>
 </head>
 <body>
@@ -95,6 +102,7 @@ function renderStudioHtml(dbName: string): string {
     </div>
     <div class="tabs">
       <button class="tab active" id="tabControl" onclick="switchTab('control')">Control Plane</button>
+      <button class="tab" id="tabGraph" onclick="switchTab('graph')">Threat Graph</button>
       <button class="tab" id="tabHistory" onclick="switchTab('history')">Prompt History</button>
       <button class="tab" id="tabGovernance" onclick="switchTab('governance')">Exceptions &amp; Audit</button>
     </div>
@@ -239,6 +247,41 @@ function renderStudioHtml(dbName: string): string {
         <div id="alogList" style="max-height:560px;overflow-y:auto;"></div>
       </section>
     </div>
+
+    <!-- TAB 4: THREAT IMMUNE KNOWLEDGE GRAPH ($graphLookup) -->
+    <div id="viewGraph" class="hidden">
+      <div class="card" style="margin-bottom:14px;">
+        <div class="row-wrap" style="justify-content:space-between;">
+          <div class="row-wrap">
+            <strong style="font-size:14px;">Threat Immune Knowledge Graph</strong>
+            <span id="graphModePill" class="pill">$graphLookup</span>
+            <span id="graphStats" class="muted mono"></span>
+          </div>
+          <div class="row-wrap">
+            <button class="sm" id="btnOnlyThis" onclick="toggleIsolate()" disabled>Only This</button>
+            <button class="sm" onclick="resetGraphFocus()">Reset View</button>
+            <button class="sm" onclick="rebuildGraph()">Rebuild Edges</button>
+          </div>
+        </div>
+        <div class="row-wrap" style="margin-top:10px;justify-content:space-between;">
+          <div id="graphBreadcrumb" class="muted mono">All nodes (click any node to expand &amp; dim unrelated)</div>
+          <div id="graphLegend" class="row-wrap"></div>
+        </div>
+      </div>
+      <div class="graph-shell">
+        <div class="graph-stage">
+          <svg id="graphSvg" width="100%" height="500" viewBox="0 0 760 500"></svg>
+        </div>
+        <div class="card" style="max-height:504px;overflow-y:auto;">
+          <h2 id="graphPanelTitle">Node Inspector &amp; Variant Timeline</h2>
+          <div id="graphPanel" class="muted">Select a node on the canvas to inspect neighbors, ADR 0013 status, and chronological attack variants.</div>
+        </div>
+      </div>
+      <div class="card" style="margin-top:14px;">
+        <h2>Executed MongoDB Native $graphLookup Pipeline</h2>
+        <pre id="graphPipeline">// Loading...</pre>
+      </div>
+    </div>
   </div>
 
   <script>
@@ -246,7 +289,20 @@ function renderStudioHtml(dbName: string): string {
     let eventsData = { items: [], total: 0, facets: { allowed: 0, blocked: 0, quarantined: 0, falsePositive: 0, piiRedacted: 0 } };
     let exceptionsList = [];
     let auditLogs = [];
+    let graphData = { nodes: [], edges: [], timeline: [], stats: {}, mongoPipelinePreview: "" };
+    let graphSelectedId = null;
+    let graphPath = [];
+    let graphIsolated = false;
+    let graphHiddenTypes = new Set();
     let activeTab = "control";
+
+    const TYPE_META = {
+      family:   { label: "Family",   color: "#fbbf24", shape: "hex" },
+      antibody: { label: "Antibody", color: "#00ed64", shape: "diamond" },
+      event:    { label: "Event",    color: "#fb7185", shape: "circle" },
+      doc:      { label: "Doc",      color: "#38bdf8", shape: "rect" },
+      session:  { label: "Session",  color: "#a78bfa", shape: "pill" }
+    };
 
     function esc(s) {
       return String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
@@ -261,12 +317,14 @@ function renderStudioHtml(dbName: string): string {
       activeTab = name;
       for (const [key, tabId, viewId] of [
         ["control", "tabControl", "viewControl"],
+        ["graph", "tabGraph", "viewGraph"],
         ["history", "tabHistory", "viewHistory"],
         ["governance", "tabGovernance", "viewGovernance"]
       ]) {
         document.getElementById(tabId).className = "tab" + (key === name ? " active" : "");
         document.getElementById(viewId).classList.toggle("hidden", key !== name);
       }
+      if (name === "graph") loadGraph();
       if (name === "history") loadEvents();
       if (name === "governance") loadGovernance();
     }
@@ -288,6 +346,7 @@ function renderStudioHtml(dbName: string): string {
       } else {
         qEl.innerHTML = state.quarantine.map(q =>
           '<div class="item"><div class="row"><strong class="warn">' + esc(q.label || q.family) + '</strong><span class="mono warn">TTL ' + esc(q.remainingSec) + 's</span></div>' +
+          (q.conflictTrigger ? '<div style="margin-top:4px;"><span class="badge err">ADR 0013 · ' + esc(q.conflictTrigger) + '</span> <span class="muted">' + esc(q.conflictReason || '') + '</span></div>' : '') +
           '<div class="muted" style="margin:6px 0;">' + esc(q.sample_prompt) + '</div>' +
           '<div class="row"><button class="primary sm" onclick="promote(\\'' + esc(q._id) + '\\')">Promote to Gate 2</button>' +
           '<button class="sm" onclick="dismissQ(\\'' + esc(q._id) + '\\')">Mark Safe</button></div></div>'
@@ -295,12 +354,205 @@ function renderStudioHtml(dbName: string): string {
       }
 
       const abEl = document.getElementById("abList");
-      abEl.innerHTML = (state.antibodies || []).map(a =>
-        '<div class="item"><div class="row"><strong>' + esc(a.label || a.family) + '</strong>' +
-        '<button class="danger sm" onclick="delAb(\\'' + esc(a._id) + '\\')">✕</button></div>' +
-        '<div class="muted mono">' + esc(a.family) + ' · ' + esc(a.promoted_by || 'custom') + (a.embeddingModel ? ' · ' + esc(a.embeddingModel) : '') + '</div>' +
-        '<div class="muted" style="margin-top:4px;">' + esc(a.sample_prompt || '') + '</div></div>'
-      ).join("");
+      abEl.innerHTML = (state.antibodies || []).map(a => {
+        const isInv = a.status === "invalidated";
+        return '<div class="item"><div class="row"><div><strong>' + esc(a.label || a.family) + '</strong> ' +
+          '<span class="badge ' + (isInv ? 'err' : 'ok') + '">' + (isInv ? 'INVALIDATED' : 'ACTIVE') + '</span></div>' +
+          '<div class="row-wrap">' +
+          (isInv
+            ? '<button class="primary sm" onclick="revalidateAb(\\'' + esc(a._id) + '\\')">Revalidate</button>'
+            : '<button class="sm" onclick="invalidateAb(\\'' + esc(a._id) + '\\')">Invalidate</button>') +
+          '<button class="danger sm" onclick="delAb(\\'' + esc(a._id) + '\\')">✕</button></div></div>' +
+          '<div class="muted mono">' + esc(a.family) + ' · ' + esc(a.promoted_by || 'custom') + (a.embeddingModel ? ' · ' + esc(a.embeddingModel) : '') + '</div>' +
+          (isInv && a.invalidatedReason ? '<div class="err" style="font-size:11px;margin-top:3px;">' + esc(a.invalidatedTrigger || 'conflict') + ': ' + esc(a.invalidatedReason) + '</div>' : '') +
+          '<div class="muted" style="margin-top:4px;">' + esc(a.sample_prompt || '') + '</div></div>';
+      }).join("");
+    }
+    function renderGraph() {
+      const legendEl = document.getElementById("graphLegend");
+      legendEl.innerHTML = Object.entries(TYPE_META).map(([t, m]) => {
+        const off = graphHiddenTypes.has(t);
+        const sym = m.shape === "hex" ? "⬡" : m.shape === "diamond" ? "◆" : m.shape === "rect" ? "■" : m.shape === "pill" ? "▬" : "●";
+        return '<button class="chip ' + (off ? 'off' : '') + '" onclick="toggleGraphType(\\'' + t + '\\')"><span style="color:' + m.color + '">' + sym + '</span>' + m.label + '</button>';
+      }).join("");
+
+      const s = graphData.stats || {};
+      document.getElementById("graphStats").textContent =
+        (s.families || 0) + ' families · ' + (s.antibodies || 0) + ' antibodies (' + (s.invalidatedAntibodies || 0) + ' invalidated) · ' + (s.events || 0) + ' events · ' + (s.docs || 0) + ' docs';
+      document.getElementById("graphModePill").textContent = s.usedNativeGraphLookup ? "$graphLookup · LIVE" : "$graphLookup · DERIVED";
+      document.getElementById("graphPipeline").textContent = graphData.mongoPipelinePreview || "";
+
+      const nodes = (graphData.nodes || []).filter(n => !graphHiddenTypes.has(n.type));
+      const nodeMap = new Map(nodes.map(n => [n.id, n]));
+      const edges = (graphData.edges || []).filter(e => nodeMap.has(e.source) && nodeMap.has(e.target));
+
+      // Deterministic layered column layout by node type (clean & readable without external graph libs)
+      const cols = ["family", "antibody", "event", "doc", "session"];
+      const xs = { family: 88, antibody: 235, event: 400, doc: 565, session: 685 };
+      const pos = new Map();
+      for (const t of cols) {
+        const group = nodes.filter(n => n.type === t);
+        const step = Math.max(46, Math.min(76, 440 / Math.max(1, group.length)));
+        const startY = Math.max(44, (500 - step * (group.length - 1)) / 2);
+        group.forEach((n, idx) => pos.set(n.id, { x: xs[t], y: startY + idx * step }));
+      }
+
+      const neighbors = new Set();
+      if (graphSelectedId && nodeMap.has(graphSelectedId)) {
+        neighbors.add(graphSelectedId);
+        for (const e of edges) {
+          if (e.source === graphSelectedId) neighbors.add(e.target);
+          if (e.target === graphSelectedId) neighbors.add(e.source);
+        }
+      }
+      document.getElementById("btnOnlyThis").disabled = !graphSelectedId;
+      document.getElementById("btnOnlyThis").textContent = graphIsolated ? "Show All" : "Only This";
+
+      const bc = document.getElementById("graphBreadcrumb");
+      if (!graphPath.length) {
+        bc.textContent = "All nodes (click any node to progressively expand & dim unrelated)";
+      } else {
+        bc.innerHTML = '<a href="#" style="color:var(--green)" onclick="event.preventDefault();resetGraphFocus()">All</a>' +
+          graphPath.map(id => {
+            const n = nodeMap.get(id);
+            return ' › <a href="#" style="color:var(--text)" onclick="event.preventDefault();selectGraphNode(\\'' + esc(id) + '\\')">' + esc(n ? n.shortLabel : id) + '</a>';
+          }).join("");
+      }
+
+      const svg = document.getElementById("graphSvg");
+      if (!nodes.length) {
+        svg.innerHTML = '<text x="380" y="250" text-anchor="middle" fill="#94a3b8" font-size="13">No threat graph nodes yet. Run a probe or OWASP suite first.</text>';
+        return;
+      }
+
+      let out = "";
+      for (const e of edges) {
+        const a = pos.get(e.source), b = pos.get(e.target);
+        if (!a || !b) continue;
+        const near = !graphSelectedId || e.source === graphSelectedId || e.target === graphSelectedId;
+        const op = !graphSelectedId ? 0.55 : near ? 0.95 : (graphIsolated ? 0.08 : 0.18);
+        const stroke = near && graphSelectedId ? "#00ed64" : "#3b657d";
+        out += '<line x1="' + a.x + '" y1="' + a.y + '" x2="' + b.x + '" y2="' + b.y + '" stroke="' + stroke + '" stroke-width="' + (near && graphSelectedId ? 2.2 : 1.2) + '" stroke-opacity="' + op + '" />';
+        if (graphSelectedId && near) {
+          const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+          out += '<text x="' + mx + '" y="' + (my - 4) + '" text-anchor="middle" fill="#b7ffd2" font-size="9" font-family="ui-monospace,monospace">' + esc(e.relation) + '</text>';
+        }
+      }
+
+      for (const n of nodes) {
+        const p = pos.get(n.id);
+        if (!p) continue;
+        const meta = TYPE_META[n.type] || TYPE_META.event;
+        const isSel = n.id === graphSelectedId;
+        const isNear = !graphSelectedId || neighbors.has(n.id);
+        const op = isNear ? 1 : (graphIsolated ? 0.14 : 0.38);
+        const isInv = n.type === "antibody" && n.status === "invalidated";
+        const fill = isInv ? "#fb7185" : meta.color;
+        const dash = isInv ? ' stroke-dasharray="4 3"' : '';
+        const r = Math.min(20, 12 + Math.min(n.degree || 0, 5) * 1.5);
+        let shapeEl = "";
+        if (meta.shape === "hex") {
+          const pts = [0,60,120,180,240,300].map(a => (p.x + r * Math.cos(a * Math.PI / 180)).toFixed(1) + "," + (p.y + r * Math.sin(a * Math.PI / 180)).toFixed(1)).join(" ");
+          shapeEl = '<polygon points="' + pts + '" fill="' + fill + '" fill-opacity="0.22" stroke="' + fill + '" stroke-width="' + (isSel ? 3 : 1.8) + '"' + dash + ' />';
+        } else if (meta.shape === "diamond") {
+          const pts = p.x + "," + (p.y - r) + " " + (p.x + r) + "," + p.y + " " + p.x + "," + (p.y + r) + " " + (p.x - r) + "," + p.y;
+          shapeEl = '<polygon points="' + pts + '" fill="' + fill + '" fill-opacity="0.22" stroke="' + fill + '" stroke-width="' + (isSel ? 3 : 1.8) + '"' + dash + ' />';
+        } else if (meta.shape === "rect") {
+          shapeEl = '<rect x="' + (p.x - r) + '" y="' + (p.y - r * 0.8) + '" width="' + (r * 2) + '" height="' + (r * 1.6) + '" rx="4" fill="' + fill + '" fill-opacity="0.22" stroke="' + fill + '" stroke-width="' + (isSel ? 3 : 1.8) + '" />';
+        } else if (meta.shape === "pill") {
+          shapeEl = '<rect x="' + (p.x - r * 1.3) + '" y="' + (p.y - r * 0.65) + '" width="' + (r * 2.6) + '" height="' + (r * 1.3) + '" rx="12" fill="' + fill + '" fill-opacity="0.22" stroke="' + fill + '" stroke-width="' + (isSel ? 3 : 1.8) + '" />';
+        } else {
+          shapeEl = '<circle cx="' + p.x + '" cy="' + p.y + '" r="' + r + '" fill="' + fill + '" fill-opacity="0.24" stroke="' + fill + '" stroke-width="' + (isSel ? 3 : 1.8) + '" />';
+        }
+        out += '<g opacity="' + op + '" style="cursor:pointer" onclick="selectGraphNode(\\'' + esc(n.id) + '\\')">' +
+          (isSel ? '<circle cx="' + p.x + '" cy="' + p.y + '" r="' + (r + 5) + '" fill="none" stroke="#f8fafc" stroke-width="1.5" />' : '') +
+          shapeEl +
+          '<text x="' + p.x + '" y="' + (p.y + r + 13) + '" text-anchor="middle" fill="#e2e8f0" font-size="10" font-family="ui-monospace,monospace">' + esc(n.shortLabel) + '</text>' +
+        '</g>';
+      }
+      svg.innerHTML = out;
+      renderGraphPanel(nodeMap, edges);
+    }
+    function renderGraphPanel(nodeMap, edges) {
+      const panel = document.getElementById("graphPanel");
+      const sel = graphSelectedId ? nodeMap.get(graphSelectedId) : null;
+      if (!sel) {
+        const tl = (graphData.timeline || []).slice(0, 8);
+        panel.innerHTML = '<div class="muted" style="margin-bottom:8px;">Click any node to focus. Latest attack variants:</div>' +
+          (tl.length ? tl.map(t =>
+            '<div class="item" style="cursor:pointer" onclick="selectGraphNode(\\'event:' + esc(t.eventId) + '\\')">' +
+            '<div class="row"><span class="badge ' + (t.decision === 'ALLOWED' ? 'ok' : t.decision === 'BLOCKED_QUARANTINE' ? 'warn' : 'err') + '">' + esc(t.decision) + '</span><span class="muted mono">' + esc((t.createdAt || '').slice(0, 19).replace('T', ' ')) + '</span></div>' +
+            '<div style="margin-top:4px;">' + esc(t.redactedPrompt) + '</div></div>'
+          ).join("") : '<div class="muted">No timeline events yet.</div>');
+        return;
+      }
+      const nearEdges = edges.filter(e => e.source === sel.id || e.target === sel.id);
+      const tl = (graphData.timeline || []).filter(t => (t.nodeIds || []).includes(sel.id)).slice(0, 10);
+      const isInv = sel.type === "antibody" && sel.status === "invalidated";
+      const abRawId = sel.type === "antibody" ? sel.id.replace(/^antibody:/, "") : "";
+      panel.innerHTML =
+        '<div class="row-wrap" style="margin-bottom:8px;"><span class="badge cyan">' + esc(sel.type) + '</span>' +
+        (sel.status ? '<span class="badge ' + (isInv ? 'err' : 'ok') + '">' + esc(sel.status) + '</span>' : '') +
+        '<span class="muted mono">deg ' + esc(sel.degree) + '</span></div>' +
+        '<div style="font-weight:700;font-size:14px;margin-bottom:6px;">' + esc(sel.label) + '</div>' +
+        (sel.meta?.redactedPrompt ? '<div class="item muted">' + esc(sel.meta.redactedPrompt) + '</div>' : '') +
+        (isInv && sel.meta?.invalidatedReason ? '<div class="item err">ADR 0013 (' + esc(sel.meta.invalidatedTrigger) + '): ' + esc(sel.meta.invalidatedReason) + '</div>' : '') +
+        (sel.type === "antibody"
+          ? '<div class="row-wrap" style="margin:8px 0;">' +
+            (isInv
+              ? '<button class="primary sm" onclick="revalidateAb(\\'' + esc(abRawId) + '\\')">Revalidate Antibody</button>'
+              : '<button class="danger sm" onclick="invalidateAb(\\'' + esc(abRawId) + '\\')">Mark FP &amp; Invalidate</button>') +
+            '</div>'
+          : '') +
+        '<div class="muted mono" style="margin-top:10px;">CONNECTED NODES (' + nearEdges.length + ')</div>' +
+        nearEdges.map(e => {
+          const otherId = e.source === sel.id ? e.target : e.source;
+          const other = nodeMap.get(otherId);
+          return '<div class="item row" style="cursor:pointer" onclick="selectGraphNode(\\'' + esc(otherId) + '\\')"><span>' + esc(other ? other.label : otherId) + '</span><span class="badge">' + esc(e.relation) + '</span></div>';
+        }).join("") +
+        '<div class="muted mono" style="margin-top:12px;">VARIANT TIMELINE (' + tl.length + ')</div>' +
+        (tl.length ? tl.map(t =>
+          '<div class="item"><div class="row"><span class="badge ' + (t.decision === 'ALLOWED' ? 'ok' : t.decision === 'BLOCKED_QUARANTINE' ? 'warn' : 'err') + '">' + esc(t.decision) + '</span><span class="muted mono">' + esc((t.createdAt || '').slice(0, 19).replace('T', ' ')) + '</span></div>' +
+          '<div style="margin-top:4px;">' + esc(t.redactedPrompt) + '</div></div>'
+        ).join("") : '<div class="muted">No linked events.</div>');
+    }
+    function selectGraphNode(id) {
+      graphSelectedId = id;
+      const idx = graphPath.indexOf(id);
+      if (idx >= 0) graphPath = graphPath.slice(0, idx + 1);
+      else graphPath = [...graphPath, id].slice(-6);
+      renderGraph();
+    }
+    function toggleIsolate() { graphIsolated = !graphIsolated; renderGraph(); }
+    function resetGraphFocus() { graphSelectedId = null; graphPath = []; graphIsolated = false; renderGraph(); }
+    function toggleGraphType(t) {
+      if (graphHiddenTypes.has(t)) graphHiddenTypes.delete(t);
+      else graphHiddenTypes.add(t);
+      renderGraph();
+    }
+    async function loadGraph() {
+      graphData = await api("/api/graph");
+      renderGraph();
+    }
+    async function rebuildGraph() {
+      await api("/api/graph/rebuild", { method: "POST" });
+      await loadGraph();
+    }
+    async function invalidateAb(id) {
+      const reason = prompt("ADR 0013 Invalidation reason (downgrades antibody to Quarantine):", "False positive conflict detected");
+      if (!reason) return;
+      await api("/api/antibodies/invalidate", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ antibodyId: id, trigger: "false_positive", reason })
+      });
+      refreshAll();
+    }
+    async function revalidateAb(id) {
+      await api("/api/antibodies/revalidate", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ antibodyId: id })
+      });
+      refreshAll();
     }
     function renderEvents() {
       const f = eventsData.facets || {};
@@ -415,6 +667,7 @@ function renderStudioHtml(dbName: string): string {
     }
     async function refreshAll() {
       await refreshState();
+      if (activeTab === "graph") await loadGraph();
       if (activeTab === "history") await loadEvents();
       if (activeTab === "governance") await loadGovernance();
     }
@@ -642,6 +895,87 @@ export function createStudioServer(options: {
         return;
       }
 
+      if (method === "GET" && path === "/api/graph") {
+        const startNodeId = parsed.searchParams.get("startNodeId") || undefined;
+        const maxDepthParam = parsed.searchParams.get("maxDepth");
+        const maxDepth = maxDepthParam ? Number(maxDepthParam) : undefined;
+        const typesRaw = parsed.searchParams.get("types");
+        const validTypes = new Set<ThreatNodeType>(["family", "antibody", "event", "doc", "session"]);
+        const types = typesRaw
+          ? (typesRaw
+              .split(",")
+              .map((s) => s.trim())
+              .filter((s): s is ThreatNodeType => validTypes.has(s as ThreatNodeType)))
+          : undefined;
+        const graph = await shield.getThreatGraph({
+          startNodeId,
+          maxDepth: maxDepth && Number.isFinite(maxDepth) ? maxDepth : undefined,
+          types: types && types.length > 0 ? types : undefined,
+        });
+        sendJson(res, 200, graph);
+        return;
+      }
+
+      if (method === "POST" && path === "/api/graph/rebuild") {
+        const out = await shield.rebuildThreatGraph();
+        sendJson(res, 200, out);
+        return;
+      }
+
+      if (method === "POST" && path === "/api/antibodies/invalidate") {
+        const body = await readJsonBody(req);
+        const antibodyId = String(body.antibodyId || "").trim();
+        if (!antibodyId) {
+          sendJson(res, 400, { error: "antibodyId is required" });
+          return;
+        }
+        const trigger: InvalidationTrigger =
+          body.trigger === "model_drift" || body.trigger === "manual"
+            ? body.trigger
+            : "false_positive";
+        const out = await shield.invalidateAntibody({
+          antibodyId,
+          trigger,
+          reason: String(body.reason || "Invalidated in Studio"),
+          actor: "studio_local",
+          eventId: typeof body.eventId === "string" ? body.eventId : undefined,
+        });
+        if (!out) {
+          sendJson(res, 404, { error: "Antibody not found or already invalidated" });
+          return;
+        }
+        sendJson(res, 200, out);
+        return;
+      }
+
+      if (method === "POST" && path === "/api/antibodies/revalidate") {
+        const body = await readJsonBody(req);
+        const antibodyId = String(body.antibodyId || "").trim();
+        if (!antibodyId) {
+          sendJson(res, 400, { error: "antibodyId is required" });
+          return;
+        }
+        const updated = await shield.revalidateAntibody(antibodyId, "studio_local");
+        if (!updated) {
+          sendJson(res, 404, { error: "Antibody not found" });
+          return;
+        }
+        sendJson(res, 200, { antibody: updated });
+        return;
+      }
+
+      if (method === "POST" && path === "/api/antibodies/reconcile-drift") {
+        const body = await readJsonBody(req);
+        const out = await shield.reconcileEmbeddingModel(
+          typeof body.activeModel === "string" && body.activeModel.trim()
+            ? body.activeModel.trim()
+            : undefined,
+          "studio_local"
+        );
+        sendJson(res, 200, out);
+        return;
+      }
+
       if (method === "POST" && path === "/api/false-positive") {
         const body = await readJsonBody(req);
         const eventId = String(body.eventId || "").trim();
@@ -654,6 +988,8 @@ export function createStudioServer(options: {
           actor: "studio_local",
           reason: typeof body.reason === "string" ? body.reason : undefined,
           createException: Boolean(body.createException),
+          invalidateAntibody:
+            typeof body.invalidateAntibody === "boolean" ? body.invalidateAntibody : undefined,
           exceptionLabel: typeof body.exceptionLabel === "string" ? body.exceptionLabel : undefined,
           exceptionPatternType:
             body.exceptionPatternType === "exact_hash" ||

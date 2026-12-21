@@ -1,4 +1,5 @@
 import { MongoClient, Db, Collection } from "mongodb";
+import type { ThreatGraphEdgeDoc } from "immunogate";
 import type {
   AuditLogItem,
   BenignExceptionItem,
@@ -135,6 +136,7 @@ export interface VibeShieldCollections {
   promptCache: Collection<CachedPromptEmbedding>;
   auditLog: Collection<AuditLogItem>;
   benignExceptions: Collection<BenignExceptionItem>;
+  threatEdges: Collection<ThreatGraphEdgeDoc>;
 }
 
 function collectionsFromDb(db: Db): VibeShieldCollections {
@@ -147,6 +149,7 @@ function collectionsFromDb(db: Db): VibeShieldCollections {
     promptCache: db.collection<CachedPromptEmbedding>("prompt_cache"),
     auditLog: db.collection<AuditLogItem>("antibody_audit_log"),
     benignExceptions: db.collection<BenignExceptionItem>("benign_exceptions"),
+    threatEdges: db.collection<ThreatGraphEdgeDoc>("threat_graph_edges"),
   };
 }
 

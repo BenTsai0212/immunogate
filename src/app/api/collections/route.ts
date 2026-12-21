@@ -34,6 +34,7 @@ export async function GET() {
         eventDocs,
         auditLogDocs,
         exceptionDocs,
+        edgeDocs,
         counts,
       ] = await Promise.all([
         cols.immune.find({}).sort({ createdAt: -1 }).limit(20).toArray(),
@@ -43,6 +44,7 @@ export async function GET() {
         cols.events.find({}).sort({ createdAt: -1 }).limit(15).toArray(),
         cols.auditLog.find({}).sort({ seq: -1, createdAt: -1 }).limit(20).toArray(),
         cols.benignExceptions.find({}).sort({ createdAt: -1 }).limit(20).toArray(),
+        cols.threatEdges.find({}).sort({ updatedAt: -1 }).limit(25).toArray(),
         Promise.all([
           cols.immune.countDocuments(),
           cols.quarantine.countDocuments(),
@@ -51,6 +53,7 @@ export async function GET() {
           cols.events.countDocuments(),
           cols.auditLog.countDocuments(),
           cols.benignExceptions.countDocuments(),
+          cols.threatEdges.countDocuments(),
         ]),
       ]);
 
@@ -75,6 +78,11 @@ export async function GET() {
               ...rest,
               embedding: summarizeEmbedding(embedding),
             })),
+          },
+          threat_graph_edges: {
+            count: counts[7],
+            desc: "Threat Graph · Native MongoDB $graphLookup edge store (Family ↔ Antibody ↔ Event ↔ Doc ↔ Session)",
+            docs: edgeDocs,
           },
           guardrail_policies: {
             count: counts[2],

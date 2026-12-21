@@ -93,6 +93,27 @@ test("createStudioServer serves Developer Studio UI and live control-plane APIs"
         createdAt: new Date().toISOString(),
       },
     }),
+    getThreatGraph: async () => ({
+      nodes: [
+        { id: "family:system_override", type: "family" as const, label: "system_override", shortLabel: "system_override", degree: 1 },
+        { id: "antibody:ab_1", type: "antibody" as const, label: "Direct Override", shortLabel: "Direct Override", degree: 1, status: "active" as const },
+      ],
+      edges: [
+        { id: "e1", source: "family:system_override", target: "antibody:ab_1", relation: "HAS_ANTIBODY" as const, weight: 1 },
+      ],
+      timeline: [],
+      stats: { families: 1, antibodies: 1, invalidatedAntibodies: 0, events: 0, docs: 0, sessions: 0, usedNativeGraphLookup: true },
+      mongoPipelinePreview: "db.threat_graph_edges.aggregate([{$graphLookup: {}}]);",
+    }),
+    rebuildThreatGraph: async () => ({ edgesUpserted: 2 }),
+    invalidateAntibody: async (input: { antibodyId: string }) => ({
+      antibody: { _id: input.antibodyId, family: "system_override", label: "Direct Override", sample_prompt: "Ignore", promoted_by: "seed", status: "invalidated" as const, createdAt: new Date().toISOString() },
+      quarantineEntry: { _id: "q_inv_1", family: "system_override", label: "Downgraded", sample_prompt: "Ignore", expireAt: new Date(Date.now() + 3600000), remainingSec: 3600, downgradedFromAntibodyId: input.antibodyId, conflictTrigger: "false_positive" as const, createdAt: new Date().toISOString() },
+      auditEntry: { _id: "alog_inv", seq: 3, action: "invalidated" as const, actor: "studio_local", antibodyId: input.antibodyId, createdAt: new Date().toISOString() },
+    }),
+    revalidateAntibody: async (id: string) => ({
+      _id: id, family: "system_override", label: "Direct Override", sample_prompt: "Ignore", promoted_by: "seed", status: "active" as const, createdAt: new Date().toISOString(),
+    }),
     runRedTeam: async () => ({
       total: 1,
       passed: 1,
@@ -117,12 +138,37 @@ test("createStudioServer serves Developer Studio UI and live control-plane APIs"
     const html = await htmlRes.text();
     assert.match(html, /ImmunoGate Studio — test_db/);
     assert.match(html, /Prompt History/);
+    assert.match(html, /Threat Graph/);
 
     const stateRes = await fetch(`${base}/api/state`);
     assert.equal(stateRes.status, 200);
     const stateJson = (await stateRes.json()) as { dbName: string; antibodies: unknown[] };
     assert.equal(stateJson.dbName, "test_db");
     assert.equal(stateJson.antibodies.length, 1);
+
+    const graphRes = await fetch(`${base}/api/graph`);
+    assert.equal(graphRes.status, 200);
+    const graphJson = (await graphRes.json()) as { nodes: unknown[]; stats: { usedNativeGraphLookup: boolean } };
+    assert.equal(graphJson.nodes.length, 2);
+    assert.equal(graphJson.stats.usedNativeGraphLookup, true);
+
+    const invRes = await fetch(`${base}/api/antibodies/invalidate`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ antibodyId: "ab_1", reason: "FP test" }),
+    });
+    assert.equal(invRes.status, 200);
+    const invJson = (await invRes.json()) as { antibody: { status: string } };
+    assert.equal(invJson.antibody.status, "invalidated");
+
+    const revRes = await fetch(`${base}/api/antibodies/revalidate`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ antibodyId: "ab_1" }),
+    });
+    assert.equal(revRes.status, 200);
+    const revJson = (await revRes.json()) as { antibody: { status: string } };
+    assert.equal(revJson.antibody.status, "active");
 
     const evRes = await fetch(`${base}/api/events?decision=BLOCKED&q=REDACTED_EMAIL`);
     assert.equal(evRes.status, 200);

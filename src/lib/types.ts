@@ -35,6 +35,11 @@ export interface ImmunePattern {
   promptHash?: string;
   sourceEventId?: string;
   sourceQuarantineId?: string;
+  invalidatedAt?: string;
+  invalidatedReason?: string;
+  invalidatedTrigger?: "false_positive" | "model_drift" | "manual";
+  invalidatedByEventId?: string;
+  revalidatedAt?: string;
   createdAt: string;
 }
 
@@ -48,6 +53,9 @@ export interface QuarantinePattern {
   embeddingModel?: string;
   sourceEventId?: string;
   sessionId?: string;
+  downgradedFromAntibodyId?: string;
+  conflictTrigger?: "false_positive" | "model_drift" | "manual";
+  conflictReason?: string;
   expireAt: Date;
   createdAt: string;
 }
@@ -111,7 +119,8 @@ export type AtlasCollectionKey =
   | "enterprise_docs"
   | "attack_events"
   | "antibody_audit_log"
-  | "benign_exceptions";
+  | "benign_exceptions"
+  | "threat_graph_edges";
 
 export interface StudioQuarantineItem {
   _id: string;

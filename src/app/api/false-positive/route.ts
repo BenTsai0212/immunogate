@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { randomUUID } from "crypto";
 import { hashPromptCacheKey, redactPii, stripInvisibleUnicode } from "immunogate";
-import { isMongoConfigured, withCollections } from "@/lib/mongodb";
+import { getActivePolicyFrom, isMongoConfigured, withCollections } from "@/lib/mongodb";
 import { enforceRateLimit } from "@/lib/rateLimit";
 import type { AuditLogItem, BenignExceptionItem } from "@/lib/types";
 
@@ -29,6 +29,7 @@ export async function POST(req: NextRequest) {
     const reason = String(body.reason || "Operator marked event as False Positive").trim().slice(0, 240);
     const actor = String(body.actor || "playground_operator").trim().slice(0, 40);
     const createException = Boolean(body.createException);
+    const explicitInvalidate = typeof body.invalidateAntibody === "boolean" ? body.invalidateAntibody : undefined;
 
     const out = await withCollections(async (cols) => {
       const ev = await cols.events.findOne({ eventId });
@@ -103,7 +104,66 @@ export async function POST(req: NextRequest) {
           .catch(() => {});
       }
 
-      return { auditEntry, ...(exception ? { exception } : {}) };
+      // ADR 0013: Automatically invalidate conflicting antibody & downgrade to Quarantine
+      const shouldInvalidate = explicitInvalidate ?? (!createException && Boolean(ev.matchedAntibodyId));
+      let invalidatedAntibodyId: string | undefined;
+      if (shouldInvalidate && ev.matchedAntibodyId) {
+        const ab = await cols.immune.findOne({ _id: ev.matchedAntibodyId });
+        if (ab && ab.status !== "invalidated") {
+          const policy = await getActivePolicyFrom(cols);
+          const invReason = `ADR 0013 False Positive conflict on ${ev.eventId}: ${reason}`;
+          await cols.immune.updateOne(
+            { _id: ab._id },
+            {
+              $set: {
+                status: "invalidated",
+                invalidatedAt: nowIso,
+                invalidatedReason: invReason,
+                invalidatedTrigger: "false_positive",
+                invalidatedByEventId: ev.eventId,
+              },
+            }
+          );
+          const qId = `q_inv_${randomUUID().slice(0, 8)}`;
+          await cols.quarantine.insertOne({
+            _id: qId,
+            family: ab.family,
+            label: `${ab.label} [Downgraded: false_positive]`,
+            sample_prompt: ab.sample_prompt,
+            embedding: ab.embedding,
+            promptHash: ab.promptHash,
+            embeddingModel: ab.embeddingModel,
+            sourceEventId: ev.eventId,
+            downgradedFromAntibodyId: String(ab._id),
+            conflictTrigger: "false_positive",
+            conflictReason: invReason,
+            expireAt: new Date(Date.now() + Math.max(policy.ttlSec, 3600) * 1000),
+            createdAt: nowIso,
+          });
+          await cols.auditLog
+            .insertOne({
+              _id: `alog_${randomUUID().slice(0, 8)}`,
+              seq: Date.now() + 2,
+              action: "invalidated",
+              actor,
+              antibodyId: String(ab._id),
+              quarantineId: qId,
+              eventId: ev.eventId,
+              family: ab.family,
+              embeddingModel: ab.embeddingModel,
+              reason: invReason,
+              createdAt: nowIso,
+            })
+            .catch(() => {});
+          invalidatedAntibodyId = String(ab._id);
+        }
+      }
+
+      return {
+        auditEntry,
+        ...(exception ? { exception } : {}),
+        ...(invalidatedAntibodyId ? { invalidatedAntibodyId } : {}),
+      };
     });
 
     if (!out) {

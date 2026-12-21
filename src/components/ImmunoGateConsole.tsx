@@ -5,6 +5,7 @@ import StarshipRadarCanvas from "./StarshipRadarCanvas";
 import AtlasInlineInspector from "./AtlasInlineInspector";
 import QuickstartView from "./QuickstartView";
 import PromptHistoryView from "./PromptHistoryView";
+import ThreatGraphView from "./ThreatGraphView";
 import type {
   EvaluationResult,
   GuardrailPolicy,
@@ -17,7 +18,7 @@ import type {
 } from "@/lib/types";
 
 type Lang = "en" | "zh";
-type TopTab = "playground" | "history" | "redteam" | "atlas";
+type TopTab = "playground" | "graph" | "history" | "redteam" | "atlas";
 type AtlasSubTab = "memory" | "sdk";
 type InspectorSubTab = "mongo" | "docs";
 
@@ -282,7 +283,9 @@ export default function ImmunoGateConsole() {
       }
       const params = new URLSearchParams(window.location.search);
       const t = params.get("tab");
-      if (t === "history" || t === "events" || t === "audit-log") {
+      if (t === "graph" || t === "threat-graph") {
+        setTab("graph");
+      } else if (t === "history" || t === "events" || t === "audit-log") {
         setTab("history");
       } else if (t === "audit" || t === "redteam" || params.get("mode") === "studio") {
         setTab("redteam");
@@ -612,6 +615,7 @@ export default function ImmunoGateConsole() {
             {(
               [
                 ["playground", isZh ? "互動遊樂場" : "Playground"],
+                ["graph", isZh ? "威脅圖譜" : "Threat Graph"],
                 ["history", isZh ? "Prompt 歷史" : "History"],
                 ["redteam", isZh ? "OWASP 紅隊" : "Red-Team"],
                 ["atlas", isZh ? "Atlas 與 SDK" : "Atlas & SDK"],
@@ -1831,6 +1835,7 @@ export default function ImmunoGateConsole() {
           </div>
         )}
 
+        {tab === "graph" && <ThreatGraphView lang={lang} />}
         {tab === "history" && <PromptHistoryView lang={lang} />}
       </main>
 
