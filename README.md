@@ -108,24 +108,38 @@ Continuously run OWASP Red-Team suites against your project, toggle Gate 1/2/3 p
 
 ---
 
-## Live Interactive Sandbox & Starship Defense Grid
+## Live Interactive Operator Console (`v1.3.0` Living Immune Loop)
 
-Want to try ImmunoGate without installing anything first?
-- **Starship X-Ray Playground**: https://immunogate.vercel.app
-- **OWASP 7-Case Smoke & Regression Audit**: https://immunogate.vercel.app/?tab=redteam
-- **Atlas Memory & SDK Inspector**: https://immunogate.vercel.app/?tab=atlas
+Try the full 4-stage **Living Immune Loop** directly in your browser (or run `git clone && npm run dev` locally with zero `.env.local` required in transparent `PREVIEW SIM` mode):
 
-> **Public Sandbox Note**: The hosted playground at `immunogate.vercel.app` intentionally leaves its demo management routes (`/api/policy`, `/api/promote`, `/api/reset`) unauthenticated (protected by per-IP rate limits and daily quota caps) so visitors can interactively toggle gates and test self-healing without signing up. In production deployments, always protect policy and quarantine admin endpoints behind server-side authentication (local `npx immunogate studio` binds strictly to `127.0.0.1`).
+1. **[`01 Live Shield`](https://immunogate.vercel.app)** — Real-time 3-Gate RAG firewall stream, RBAC leak demo, and self-healing quarantine-to-antibody loop.
+2. **[`02 Airlock & Trust`](https://immunogate.vercel.app/?tab=airlock)** — ADR 0008 calibrated 3-way quarantine workbench (`Confirm Attack` / `False Positive` / `Distill Exception`) with non-disableable 1-in-5 mandatory human spot-checks.
+3. **[`03 Threat Intel`](https://immunogate.vercel.app/?tab=graph)** — Native MongoDB `$graphLookup` 5-column Threat Knowledge Graph with `My Session` / `24h` / `All Atlas` scoping, ADR 0013 auto-invalidation conflicts, and PII-redacted Prompt History (`/?tab=history`).
+4. **[`04 Verify & Deploy`](https://immunogate.vercel.app/?tab=benchmark)** — Interactive 48-case Prompt Injection & Benign Hard-Negative Benchmark Hub, 7-case OWASP live smoke suite, Atlas collection inspector, and 60-second SDK setup.
+
+> **Public Sandbox Note**: The hosted playground at `immunogate.vercel.app` isolates `03 Threat Intel` to a clean starter topology + your browser session by default (with one-click toggles to inspect `24h` or `All Atlas` live sandbox events) and protects unauthenticated demo routes with per-IP rate limits and daily quota caps. In production deployments, always protect policy and quarantine admin endpoints behind server-side authentication (local `npx immunogate studio` binds strictly to `127.0.0.1`).
 
 <p align="center">
   <a href="https://immunogate.vercel.app">
-    <img src="./docs/assets/playground-starship-radar.png" alt="ImmunoGate Live Starship Intercept Radar Playground on MongoDB Atlas" width="100%" />
+    <img src="./docs/assets/console-live-shield.png" alt="ImmunoGate 01 Live Shield — 3-Gate RAG Firewall & Real-Time Interception Stream" width="100%" />
   </a>
 </p>
 
 <p align="center">
-  <a href="https://immunogate.vercel.app/?tab=redteam">
-    <img src="./docs/assets/redteam-scorecard.png" alt="ImmunoGate OWASP LLM01 7-Case Red-Team Audit Scorecard (A+ 100/100)" width="100%" />
+  <a href="https://immunogate.vercel.app/?tab=airlock">
+    <img src="./docs/assets/console-airlock-trust.png" alt="ImmunoGate 02 Airlock & Trust — ADR 0008 Calibrated 3-Way Quarantine Workbench with 1-in-5 Spot-Check" width="100%" />
+  </a>
+</p>
+
+<p align="center">
+  <a href="https://immunogate.vercel.app/?tab=graph">
+    <img src="./docs/assets/console-threat-graph.png" alt="ImmunoGate 03 Threat Intel — MongoDB Native $graphLookup Threat Immune Knowledge Graph" width="100%" />
+  </a>
+</p>
+
+<p align="center">
+  <a href="https://immunogate.vercel.app/?tab=benchmark">
+    <img src="./docs/assets/console-benchmark-hub.png" alt="ImmunoGate 04 Verify & Deploy — 48-Case Prompt Injection Benchmark & Confusion Matrix" width="100%" />
   </a>
 </p>
 

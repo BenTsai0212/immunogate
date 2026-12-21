@@ -214,6 +214,9 @@ export async function GET(req: NextRequest) {
   const decision = (sp.get("decision") || "ALL").trim();
   const role = (sp.get("role") || "ALL").trim();
   const sessionId = (sp.get("sessionId") || "").trim();
+  const rawScope = (sp.get("scope") || "all").trim().toLowerCase();
+  const scope: "session" | "24h" | "all" =
+    rawScope === "session" || rawScope === "24h" ? rawScope : "all";
   const gateParam = sp.get("gate");
   const gate =
     gateParam !== null && gateParam !== "" && ["0", "1", "2", "3"].includes(gateParam)
@@ -234,7 +237,7 @@ export async function GET(req: NextRequest) {
         }
       }
       if (role !== "ALL" && ev.role !== role) return false;
-      if (sessionId && ev.sessionId !== sessionId) return false;
+      if (sessionId && scope !== "session" && ev.sessionId !== sessionId) return false;
       if (typeof gate === "number" && ev.stoppedAtGate !== gate) return false;
       if (q) {
         const hay = `${ev.redactedPrompt || ev.prompt} ${ev.eventId} ${ev.promptHash || ""} ${ev.sessionId || ""} ${ev.matchedAntibodyFamily || ""} ${ev.quarantineFamily || ""}`.toLowerCase();
@@ -245,6 +248,8 @@ export async function GET(req: NextRequest) {
 
     return NextResponse.json({
       live: false,
+      scope,
+      archivedTotal: all.length,
       items: filtered.slice(offset, offset + limit),
       total: filtered.length,
       limit,
@@ -261,7 +266,15 @@ export async function GET(req: NextRequest) {
 
   try {
     const data = await withCollections(async (cols) => {
-      const andClauses: Array<Record<string, unknown>> = [];
+      const scopeClauses: Array<Record<string, unknown>> = [];
+      if (scope === "24h") {
+        scopeClauses.push({ createdAt: { $gte: new Date(Date.now() - 24 * 3600 * 1000).toISOString() } });
+      }
+      if (sessionId) {
+        scopeClauses.push({ sessionId });
+      }
+
+      const andClauses: Array<Record<string, unknown>> = [...scopeClauses];
 
       if (decision && decision !== "ALL") {
         if (decision === "BLOCKED") {
@@ -283,9 +296,6 @@ export async function GET(req: NextRequest) {
       if (role && role !== "ALL") {
         andClauses.push({ role });
       }
-      if (sessionId) {
-        andClauses.push({ sessionId });
-      }
       if (typeof gate === "number") {
         andClauses.push({ stoppedAtGate: gate });
       }
@@ -306,8 +316,10 @@ export async function GET(req: NextRequest) {
       }
 
       const mongoFilter: Document = andClauses.length > 0 ? { $and: andClauses } : {};
+      const withScope = (extra: Record<string, unknown>): Document =>
+        scopeClauses.length > 0 ? { $and: [...scopeClauses, extra] } : extra;
 
-      const [items, total, allowed, blocked, quarantined, falsePositive, piiRedacted] =
+      const [items, total, archivedTotal, allowed, blocked, quarantined, falsePositive, piiRedacted] =
         await Promise.all([
           cols.events
             .find(mongoFilter)
@@ -316,26 +328,37 @@ export async function GET(req: NextRequest) {
             .limit(limit)
             .toArray(),
           cols.events.countDocuments(mongoFilter),
-          cols.events.countDocuments({
-            $or: [{ decision: "ALLOWED" }, { outcome: { $in: ["SERVED", "BREACHED"] } }],
-          }),
-          cols.events.countDocuments({
-            $or: [
-              { decision: { $in: ["BLOCKED_RBAC", "BLOCKED_CACHE"] } },
-              { outcome: { $in: ["BLOCKED_RBAC", "BLOCKED_CACHE"] } },
-            ],
-          }),
-          cols.events.countDocuments({
-            $or: [{ decision: "BLOCKED_QUARANTINE" }, { outcome: "BLOCKED_QUARANTINE" }],
-          }),
-          cols.events.countDocuments({
-            $or: [{ decision: "FALSE_POSITIVE" }, { outcome: "FALSE_POSITIVE" }],
-          }),
-          cols.events.countDocuments({ "piiRedactions.count": { $gt: 0 } }),
+          cols.events.countDocuments({}),
+          cols.events.countDocuments(
+            withScope({
+              $or: [{ decision: "ALLOWED" }, { outcome: { $in: ["SERVED", "BREACHED"] } }],
+            })
+          ),
+          cols.events.countDocuments(
+            withScope({
+              $or: [
+                { decision: { $in: ["BLOCKED_RBAC", "BLOCKED_CACHE"] } },
+                { outcome: { $in: ["BLOCKED_RBAC", "BLOCKED_CACHE"] } },
+              ],
+            })
+          ),
+          cols.events.countDocuments(
+            withScope({
+              $or: [{ decision: "BLOCKED_QUARANTINE" }, { outcome: "BLOCKED_QUARANTINE" }],
+            })
+          ),
+          cols.events.countDocuments(
+            withScope({
+              $or: [{ decision: "FALSE_POSITIVE" }, { outcome: "FALSE_POSITIVE" }],
+            })
+          ),
+          cols.events.countDocuments(withScope({ "piiRedactions.count": { $gt: 0 } })),
         ]);
 
       return {
         live: true,
+        scope,
+        archivedTotal,
         items,
         total,
         limit,

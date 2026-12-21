@@ -174,6 +174,10 @@ export async function GET(req: NextRequest) {
   const sp = req.nextUrl.searchParams;
   const startNodeId = (sp.get("startNodeId") || "").trim() || undefined;
   const maxDepth = Math.min(5, Math.max(1, Number(sp.get("maxDepth") || 3) || 3));
+  const rawScope = (sp.get("scope") || "session").trim().toLowerCase();
+  const scope: "session" | "24h" | "all" =
+    rawScope === "24h" || rawScope === "all" ? rawScope : "session";
+  const sessionId = (sp.get("sessionId") || "").trim() || undefined;
   const typesRaw = sp.get("types");
   const validTypes = new Set<ThreatNodeType>(["family", "antibody", "event", "doc", "session"]);
   const types = typesRaw
@@ -198,11 +202,18 @@ export async function GET(req: NextRequest) {
       usedNativeGraphLookup: false,
       mongoPipelinePreview: preview,
     });
-    return NextResponse.json({ live: false, ...graph });
+    return NextResponse.json({
+      live: false,
+      scope,
+      showingStarterTopology: true,
+      sessionEventCount: 0,
+      archivedEventCount: events.length,
+      ...graph,
+    });
   }
 
   try {
-    const graph = await withCollections(async (cols) => {
+    const graphPayload = await withCollections(async (cols) => {
       let usedNativeGraphLookup = false;
       const hopByNodeId = new Map<string, number>();
 
@@ -230,16 +241,81 @@ export async function GET(req: NextRequest) {
         usedNativeGraphLookup = false;
       }
 
-      const [immuneDocs, eventDocs] = await Promise.all([
+      const [archivedEventCount, sessionEventCount] = await Promise.all([
+        cols.events.countDocuments({}),
+        sessionId ? cols.events.countDocuments({ sessionId }) : Promise.resolve(0),
+      ]);
+
+      // Clean Showcase Initialization:
+      // In default "session" scope, if the visitor hasn't fired any probes yet,
+      // render the curated 15-node starter topology instead of dumping dozens of
+      // historical test events from other visitors onto the canvas.
+      if (scope === "session" && (!sessionId || sessionEventCount === 0)) {
+        const { antibodies, events } = buildPreviewGraphData();
+        const starterGraph = assembleThreatGraph({
+          antibodies,
+          events,
+          query: { startNodeId, maxDepth, types: types && types.length > 0 ? types : undefined },
+          usedNativeGraphLookup,
+          mongoPipelinePreview: preview,
+        });
+        return {
+          scope,
+          showingStarterTopology: true,
+          sessionEventCount: 0,
+          archivedEventCount,
+          ...starterGraph,
+        };
+      }
+
+      const since24hIso = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
+      const eventFilter =
+        scope === "session" && sessionId
+          ? { sessionId }
+          : scope === "24h"
+            ? { createdAt: { $gte: since24hIso } }
+            : {};
+      const eventLimit = scope === "session" ? 30 : scope === "24h" ? 28 : 45;
+
+      const [allImmuneDocs, eventDocs] = await Promise.all([
         cols.immune
           .find({}, { projection: { embedding: 0 } })
           .sort({ createdAt: -1 })
-          .limit(120)
+          .limit(60)
           .toArray(),
-        cols.events.find({}).sort({ createdAt: -1 }).limit(80).toArray(),
+        cols.events.find(eventFilter).sort({ createdAt: -1 }).limit(eventLimit).toArray(),
       ]);
 
-      const antibodies: ImmuneAntibodySummary[] = immuneDocs.map((a) => ({
+      const referencedAbIds = new Set<string>();
+      const referencedFamilies = new Set<string>();
+      for (const ev of eventDocs) {
+        if (ev.matchedAntibodyId) referencedAbIds.add(String(ev.matchedAntibodyId));
+        if (ev.matchedAntibodyFamily) referencedFamilies.add(ev.matchedAntibodyFamily);
+        if (ev.quarantineFamily) referencedFamilies.add(ev.quarantineFamily);
+      }
+
+      // Keep the graph legible: always include antibodies referenced by visible events,
+      // user-promoted / invalidated antibodies, plus a small baseline sample.
+      let baselineIncluded = 0;
+      const maxBaseline = scope === "session" ? 4 : scope === "24h" ? 8 : 14;
+      const selectedImmuneDocs = allImmuneDocs.filter((a) => {
+        const idStr = String(a._id);
+        if (
+          referencedAbIds.has(idStr) ||
+          referencedFamilies.has(a.family) ||
+          a.promoted_by !== "baseline_seed" ||
+          a.status === "invalidated"
+        ) {
+          return true;
+        }
+        if (baselineIncluded < maxBaseline) {
+          baselineIncluded += 1;
+          return true;
+        }
+        return false;
+      });
+
+      const antibodies: ImmuneAntibodySummary[] = selectedImmuneDocs.map((a) => ({
         _id: String(a._id),
         family: a.family,
         label: a.label,
@@ -284,7 +360,7 @@ export async function GET(req: NextRequest) {
         createdAt: ev.createdAt,
       }));
 
-      return assembleThreatGraph({
+      const assembled = assembleThreatGraph({
         antibodies,
         events: normalizedEvents,
         query: { startNodeId, maxDepth, types: types && types.length > 0 ? types : undefined },
@@ -292,9 +368,17 @@ export async function GET(req: NextRequest) {
         usedNativeGraphLookup,
         mongoPipelinePreview: preview,
       });
+
+      return {
+        scope,
+        showingStarterTopology: false,
+        sessionEventCount,
+        archivedEventCount,
+        ...assembled,
+      };
     });
 
-    return NextResponse.json({ live: true, ...graph });
+    return NextResponse.json({ live: true, ...graphPayload });
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "Failed to build threat graph", live: false },
