@@ -5,8 +5,12 @@ import type { AuditLogItem, BenignExceptionItem, EvaluationResult } from "@/lib/
 
 type SubView = "events" | "exceptions" | "audit";
 
+type HistoryScope = "session" | "24h" | "all";
+
 interface EventsResponse {
   live?: boolean;
+  scope?: HistoryScope;
+  archivedTotal?: number;
   items?: EvaluationResult[];
   total?: number;
   facets?: {
@@ -41,15 +45,19 @@ function decisionBadgeClass(dec: string): string {
 export default function PromptHistoryView({
   lang,
   embedded = false,
+  currentSessionId,
   initialQuery = "",
   initialSubView = "events",
   onLocateInGraph,
+  onJumpToLive,
 }: {
   lang: "en" | "zh";
   embedded?: boolean;
+  currentSessionId?: string;
   initialQuery?: string;
   initialSubView?: SubView;
   onLocateInGraph?: (nodeId: string) => void;
+  onJumpToLive?: () => void;
 }) {
   const isZh = lang === "zh";
   const [subView, setSubView] = useState<SubView>(initialSubView);
@@ -58,6 +66,8 @@ export default function PromptHistoryView({
   const [errMsg, setErrMsg] = useState<string | null>(null);
 
   // Events filter state
+  const [scope, setScope] = useState<HistoryScope>(initialQuery ? "all" : "session");
+  const [archivedTotal, setArchivedTotal] = useState(0);
   const [q, setQ] = useState(initialQuery);
   const [decision, setDecision] = useState("ALL");
   const [role, setRole] = useState("ALL");
@@ -69,7 +79,10 @@ export default function PromptHistoryView({
   }, [initialSubView]);
 
   useEffect(() => {
-    if (initialQuery) setQ(initialQuery);
+    if (initialQuery) {
+      setQ(initialQuery);
+      setScope("all");
+    }
   }, [initialQuery]);
   const [loadingEvents, setLoadingEvents] = useState(false);
   const [events, setEvents] = useState<EvaluationResult[]>([]);
@@ -105,11 +118,13 @@ export default function PromptHistoryView({
     setErrMsg(null);
     try {
       const qs = new URLSearchParams();
+      qs.set("scope", scope);
       if (q.trim()) qs.set("q", q.trim());
       if (decision !== "ALL") qs.set("decision", decision);
       if (role !== "ALL") qs.set("role", role);
       if (gate !== "") qs.set("gate", gate);
-      if (sessionId.trim()) qs.set("sessionId", sessionId.trim());
+      const effectiveSessionId = sessionId.trim() || (scope === "session" ? currentSessionId || "" : "");
+      if (effectiveSessionId) qs.set("sessionId", effectiveSessionId);
       qs.set("limit", "50");
 
       const res = await fetch(`/api/events?${qs.toString()}`, { cache: "no-store" });
@@ -121,13 +136,14 @@ export default function PromptHistoryView({
       setLiveMode(Boolean(data.live));
       setEvents(data.items || []);
       setTotalEvents(data.total || 0);
+      setArchivedTotal(data.archivedTotal ?? data.total ?? 0);
       if (data.facets) setFacets(data.facets);
     } catch (e) {
       setErrMsg(e instanceof Error ? e.message : "Failed to load events");
     } finally {
       setLoadingEvents(false);
     }
-  }, [q, decision, role, gate, sessionId]);
+  }, [q, decision, role, gate, sessionId, scope, currentSessionId]);
 
   const loadExceptions = useCallback(async () => {
     setLoadingEx(true);
@@ -407,14 +423,41 @@ export default function PromptHistoryView({
               </span>
             </div>
 
-            <button
-              type="button"
-              onClick={() => void loadEvents()}
-              disabled={loadingEvents}
-              className="px-3 py-1 rounded-lg bg-[#082331] border border-[var(--border)] text-xs font-mono text-slate-200 hover:border-[#00ED64]/60 cursor-pointer disabled:opacity-50"
-            >
-              {loadingEvents ? (isZh ? "查詢中..." : "Loading...") : isZh ? "↻ 重新整理" : "↻ Refresh"}
-            </button>
+            <div className="flex items-center gap-2 flex-wrap">
+              <div className="inline-flex items-center rounded-lg bg-[#04141f] border border-[var(--border)] p-0.5 font-mono text-[11px]">
+                {(
+                  [
+                    ["session", isZh ? "本階段" : "My Session"],
+                    ["24h", "24h"],
+                    ["all", isZh ? `全庫 (${archivedTotal})` : `All Atlas (${archivedTotal})`],
+                  ] as const
+                ).map(([sKey, sLabel]) => (
+                  <button
+                    key={sKey}
+                    type="button"
+                    onClick={() => {
+                      setScope(sKey);
+                      if (sKey !== "session") setSessionId("");
+                    }}
+                    className={`px-2 py-0.5 rounded-md transition cursor-pointer ${
+                      scope === sKey
+                        ? "bg-[#00ED64] text-[#001824] font-bold"
+                        : "text-slate-400 hover:text-white"
+                    }`}
+                  >
+                    {sLabel}
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                onClick={() => void loadEvents()}
+                disabled={loadingEvents}
+                className="px-3 py-1 rounded-lg bg-[#082331] border border-[var(--border)] text-xs font-mono text-slate-200 hover:border-[#00ED64]/60 cursor-pointer disabled:opacity-50"
+              >
+                {loadingEvents ? (isZh ? "查詢中..." : "Loading...") : isZh ? "↻ 重新整理" : "↻ Refresh"}
+              </button>
+            </div>
           </div>
 
           {/* Search & Filter Bar */}
@@ -506,13 +549,43 @@ export default function PromptHistoryView({
                 {events.length === 0 ? (
                   <tr>
                     <td colSpan={5} className="py-10 text-center text-slate-400 font-mono">
-                      {loadingEvents
-                        ? isZh
-                          ? "正在載入 MongoDB Atlas 事件..."
-                          : "Querying MongoDB Atlas attack_events..."
-                        : isZh
-                          ? "查無符合條件的 Prompt 歷史紀錄。"
-                          : "No prompt history events match the active filters."}
+                      {loadingEvents ? (
+                        isZh ? "正在載入 MongoDB Atlas 事件..." : "Querying MongoDB Atlas attack_events..."
+                      ) : scope === "session" && !q.trim() && liveMode ? (
+                        <div className="space-y-3">
+                          <div className="text-slate-300">
+                            {isZh
+                              ? "你目前的測試階段尚無紀錄（已自動隔離其他訪客的歷史資料）。"
+                              : "No events in your current session yet (isolated from prior visitors' test data)."}
+                          </div>
+                          <div className="flex items-center justify-center gap-2">
+                            {onJumpToLive && (
+                              <button
+                                type="button"
+                                onClick={onJumpToLive}
+                                className="px-3 py-1.5 rounded-lg bg-[#00ED64] text-[#001824] font-bold text-xs cursor-pointer"
+                              >
+                                {isZh ? "前往 01 Live Shield 發動探針" : "Fire a Probe in 01 Live Shield"}
+                              </button>
+                            )}
+                            {archivedTotal > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => setScope("all")}
+                                className="px-3 py-1.5 rounded-lg bg-[#082331] border border-[var(--border)] text-slate-200 hover:border-[#00ED64]/50 text-xs cursor-pointer"
+                              >
+                                {isZh
+                                  ? `檢視全庫 Atlas 歷史 (${archivedTotal})`
+                                  : `View All Atlas History (${archivedTotal})`}
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      ) : isZh ? (
+                        "查無符合條件的 Prompt 歷史紀錄。"
+                      ) : (
+                        "No prompt history events match the active filters."
+                      )}
                     </td>
                   </tr>
                 ) : (

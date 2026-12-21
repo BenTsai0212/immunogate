@@ -8,8 +8,14 @@ import type {
   ThreatNodeType,
 } from "immunogate";
 
+type GraphScope = "session" | "24h" | "all";
+
 interface GraphApiResponse extends ThreatGraphResult {
   live?: boolean;
+  scope?: GraphScope;
+  showingStarterTopology?: boolean;
+  sessionEventCount?: number;
+  archivedEventCount?: number;
   error?: string;
 }
 
@@ -42,19 +48,24 @@ function decisionPillClass(dec?: string): string {
 export default function ThreatGraphView({
   lang,
   embedded = false,
+  currentSessionId,
   initialSelectedId,
   onJumpToHistory,
+  onJumpToLive,
   onStatsLoaded,
 }: {
   lang: "en" | "zh";
   embedded?: boolean;
+  currentSessionId?: string;
   initialSelectedId?: string | null;
   onJumpToHistory?: (query: string) => void;
+  onJumpToLive?: () => void;
   onStatsLoaded?: (stats: { nodes: number; invalidated: number }) => void;
 }) {
   const isZh = lang === "zh";
   const [data, setData] = useState<GraphApiResponse | null>(null);
   const [liveMode, setLiveMode] = useState(false);
+  const [scope, setScope] = useState<GraphScope>("session");
   const [loading, setLoading] = useState(false);
   const [errMsg, setErrMsg] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
@@ -86,7 +97,11 @@ export default function ThreatGraphView({
     setLoading(true);
     setErrMsg(null);
     try {
-      const res = await fetch("/api/graph", { cache: "no-store" });
+      const qs = new URLSearchParams({ scope });
+      if (scope === "session" && currentSessionId) {
+        qs.set("sessionId", currentSessionId);
+      }
+      const res = await fetch(`/api/graph?${qs.toString()}`, { cache: "no-store" });
       const json = (await res.json()) as GraphApiResponse;
       if (!res.ok || json.error) {
         setErrMsg(json.error || `HTTP ${res.status}`);
@@ -103,7 +118,7 @@ export default function ThreatGraphView({
     } finally {
       setLoading(false);
     }
-  }, [onStatsLoaded]);
+  }, [onStatsLoaded, scope, currentSessionId]);
 
   useEffect(() => {
     void loadGraph();
@@ -396,6 +411,45 @@ export default function ThreatGraphView({
           </div>
 
           <div className="flex items-center gap-2 flex-wrap">
+            {/* Scope Segmented Control: Clean first-visit session vs 24h vs All Atlas */}
+            <div className="inline-flex items-center rounded-xl bg-[#04141f] border border-[var(--border)] p-0.5 font-mono text-[11px]">
+              {(
+                [
+                  [
+                    "session",
+                    isZh
+                      ? `本階段${data?.sessionEventCount ? ` (${data.sessionEventCount})` : ""}`
+                      : `My Session${data?.sessionEventCount ? ` (${data.sessionEventCount})` : ""}`,
+                  ],
+                  ["24h", "24h"],
+                  [
+                    "all",
+                    isZh
+                      ? `全庫${data?.archivedEventCount ? ` (${data.archivedEventCount})` : ""}`
+                      : `All Atlas${data?.archivedEventCount ? ` (${data.archivedEventCount})` : ""}`,
+                  ],
+                ] as const
+              ).map(([sKey, sLabel]) => (
+                <button
+                  key={sKey}
+                  type="button"
+                  onClick={() => {
+                    setScope(sKey);
+                    setSelectedId(null);
+                    setPath([]);
+                    setIsolated(false);
+                  }}
+                  className={`px-2.5 py-1 rounded-lg transition cursor-pointer ${
+                    scope === sKey
+                      ? "bg-[#00ED64] text-[#001824] font-bold"
+                      : "text-slate-400 hover:text-white"
+                  }`}
+                >
+                  {sLabel}
+                </button>
+              ))}
+            </div>
+
             <div className="relative">
               <input
                 ref={searchInputRef}
@@ -403,7 +457,7 @@ export default function ThreatGraphView({
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder={isZh ? "搜尋節點（按 / 聚焦）..." : "Search node (press /)..." }
-                className="w-56 rounded-xl bg-[#04141f] border border-[var(--border)] px-3 py-1.5 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-[#00ED64]"
+                className="w-52 rounded-xl bg-[#04141f] border border-[var(--border)] px-3 py-1.5 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-[#00ED64]"
               />
               {searchMatches.length > 0 && (
                 <div className="absolute right-0 mt-1 w-72 rounded-xl bg-[#041824] border border-[var(--border)] shadow-2xl z-30 overflow-hidden">
@@ -448,6 +502,44 @@ export default function ThreatGraphView({
             </button>
           </div>
         </div>
+
+        {/* Clean Starter Topology Notice when live visitor session has 0 events yet */}
+        {liveMode && scope === "session" && data?.showingStarterTopology && (
+          <div className="rounded-xl bg-[#041926] border border-[#00ED64]/30 px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex items-center gap-2 text-slate-300">
+              <span className="px-2 py-0.5 rounded-md bg-[#00ED64]/15 text-[#00ED64] font-mono text-[10px] font-bold">
+                {isZh ? "精選起始拓撲" : "STARTER TOPOLOGY"}
+              </span>
+              <span>
+                {isZh
+                  ? "為避免其他測試者的歷史資料造成干擾，首次開啟先顯示 4 組精選案例；到 Live Shield 發動攻擊後將自動切換為你的即時圖譜。"
+                  : "Showing 4 curated scenarios for a clean first view. Fire a probe in Live Shield to map your live session."}
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5 font-mono text-[11px]">
+              {onJumpToLive && (
+                <button
+                  type="button"
+                  onClick={onJumpToLive}
+                  className="px-2.5 py-1 rounded-lg bg-[#00ED64] text-[#001824] font-bold cursor-pointer"
+                >
+                  {isZh ? "前往 01 Live Shield" : "Open 01 Live Shield"}
+                </button>
+              )}
+              {(data?.archivedEventCount ?? 0) > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setScope("all")}
+                  className="px-2.5 py-1 rounded-lg bg-[#082331] border border-[var(--border)] text-slate-200 hover:border-[#00ED64]/50 cursor-pointer"
+                >
+                  {isZh
+                    ? `看全庫歷史 (${data.archivedEventCount})`
+                    : `View All Atlas (${data.archivedEventCount})`}
+                </button>
+              )}
+            </div>
+          </div>
+        )}
 
         {/* Toolbar: Breadcrumb Path + Dual-Encoded Legend Checkboxes */}
         <div className="pt-2 border-t border-[var(--border)] flex flex-wrap items-center justify-between gap-2">

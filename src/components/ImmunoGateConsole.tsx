@@ -270,6 +270,7 @@ export default function ImmunoGateConsole() {
   }, []);
 
   const sessionIdRef = useRef<string>("");
+  const [currentSessionId, setCurrentSessionId] = useState<string>("");
 
   useEffect(() => {
     if (typeof window !== "undefined") {
@@ -280,10 +281,12 @@ export default function ImmunoGateConsole() {
       const existing = window.sessionStorage.getItem("immunogate_session_id");
       if (existing) {
         sessionIdRef.current = existing;
+        setCurrentSessionId(existing);
       } else {
         const nextId = `sess_${Math.random().toString(36).slice(2, 10)}`;
         window.sessionStorage.setItem("immunogate_session_id", nextId);
         sessionIdRef.current = nextId;
+        setCurrentSessionId(nextId);
       }
       const params = new URLSearchParams(window.location.search);
       const t = params.get("tab");
@@ -594,7 +597,9 @@ export default function ImmunoGateConsole() {
     setBannerErr(null);
     try {
       setPreviewPromotedFamilies([]);
-      const { ok, data } = await postJson("/api/reset");
+      const { ok, data } = await postJson("/api/reset", {
+        sessionId: sessionIdRef.current || undefined,
+      });
       if (ok) {
         if (data.policy) setPolicy(data.policy as GuardrailPolicy);
         if (Array.isArray(data.antibodies)) setAntibodies(data.antibodies as StudioAntibodyItem[]);
@@ -1516,8 +1521,10 @@ export default function ImmunoGateConsole() {
                 <ThreatGraphView
                   lang={lang}
                   embedded
+                  currentSessionId={currentSessionId}
                   initialSelectedId={graphFocusNodeId}
                   onJumpToHistory={jumpToHistory}
+                  onJumpToLive={() => setWorkspace("shield")}
                   onStatsLoaded={setGraphStats}
                 />
               )}
@@ -1526,9 +1533,11 @@ export default function ImmunoGateConsole() {
                 <PromptHistoryView
                   lang={lang}
                   embedded
+                  currentSessionId={currentSessionId}
                   initialSubView="events"
                   initialQuery={historySearchSeed}
                   onLocateInGraph={locateInGraph}
+                  onJumpToLive={() => setWorkspace("shield")}
                 />
               )}
 
@@ -1536,8 +1545,10 @@ export default function ImmunoGateConsole() {
                 <PromptHistoryView
                   lang={lang}
                   embedded
+                  currentSessionId={currentSessionId}
                   initialSubView="exceptions"
                   onLocateInGraph={locateInGraph}
+                  onJumpToLive={() => setWorkspace("shield")}
                 />
               )}
 
