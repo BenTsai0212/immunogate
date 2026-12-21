@@ -1,7 +1,7 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  serverExternalPackages: ["mongodb"],
+  serverExternalPackages: ["mongodb", "immunogate"],
 };
 
 export default nextConfig;
