@@ -94,6 +94,25 @@ const drift = await gate.reconcileEmbeddingModel();
 - **Native `$graphLookup` (`threat_graph_edges`):** Single-database threat topology & variant timeline in `npx immunogate studio` (zero external graph DB).
 - **Conflict & Model-Drift Auto-Invalidation (ADR 0013):** False-positive reports or `embeddingModel` switches mark affected antibodies `status: "invalidated"` (append-only audit trail preserved) and stage them back in `quarantine_patterns` for human re-review.
 
+## Calibrated Anti-Poisoning Workbench & Public Benchmark (`v1.3.0`)
+
+```ts
+// 3-way Quarantine verdict (confirm_attack | false_positive | distill_exception)
+const res = await gate.reviewQuarantine({
+  quarantineId: "q_1234",
+  verdict: "confirm_attack",
+});
+
+// Inspect append-only derived trust calibration & opt into semi-auto (mandatory 1/5 human spot-check)
+const overview = await gate.getCalibrationSummary();
+await gate.setCalibrationMode({ family: "system_override", mode: "semi_auto" });
+```
+
+```bash
+# Run the reproducible 48-case prompt-injection & benign hard-negative benchmark
+npx immunogate benchmark --mode local --markdown
+```
+
 ## Documentation & Live Interactive Sandbox
 - **Live Playground & Dev Studio:** https://immunogate.vercel.app
 - **Full Documentation, Security Model & Examples:** https://github.com/BenTsai0212/immunogate

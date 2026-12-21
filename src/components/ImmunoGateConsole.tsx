@@ -6,6 +6,7 @@ import AtlasInlineInspector from "./AtlasInlineInspector";
 import QuickstartView from "./QuickstartView";
 import PromptHistoryView from "./PromptHistoryView";
 import ThreatGraphView from "./ThreatGraphView";
+import CalibrationWorkbenchView from "./CalibrationWorkbenchView";
 import type {
   EvaluationResult,
   GuardrailPolicy,
@@ -18,7 +19,7 @@ import type {
 } from "@/lib/types";
 
 type Lang = "en" | "zh";
-type TopTab = "playground" | "graph" | "history" | "redteam" | "atlas";
+type TopTab = "playground" | "graph" | "workbench" | "history" | "redteam" | "atlas";
 type AtlasSubTab = "memory" | "sdk";
 type InspectorSubTab = "mongo" | "docs";
 
@@ -205,6 +206,7 @@ export default function ImmunoGateConsole() {
   const [lang, setLang] = useState<Lang>("en");
   const [tab, setTab] = useState<TopTab>("playground");
   const [atlasSubTab, setAtlasSubTab] = useState<AtlasSubTab>("memory");
+  const [workbenchSubTab, setWorkbenchSubTab] = useState<"workbench" | "benchmark">("workbench");
 
   const [configured, setConfigured] = useState({
     mongo: false,
@@ -285,6 +287,12 @@ export default function ImmunoGateConsole() {
       const t = params.get("tab");
       if (t === "graph" || t === "threat-graph") {
         setTab("graph");
+      } else if (t === "workbench" || t === "calibration") {
+        setTab("workbench");
+        setWorkbenchSubTab("workbench");
+      } else if (t === "benchmark") {
+        setTab("workbench");
+        setWorkbenchSubTab("benchmark");
       } else if (t === "history" || t === "events" || t === "audit-log") {
         setTab("history");
       } else if (t === "audit" || t === "redteam" || params.get("mode") === "studio") {
@@ -616,6 +624,7 @@ export default function ImmunoGateConsole() {
               [
                 ["playground", isZh ? "互動遊樂場" : "Playground"],
                 ["graph", isZh ? "威脅圖譜" : "Threat Graph"],
+                ["workbench", isZh ? "校準與基準" : "Workbench"],
                 ["history", isZh ? "Prompt 歷史" : "History"],
                 ["redteam", isZh ? "OWASP 紅隊" : "Red-Team"],
                 ["atlas", isZh ? "Atlas 與 SDK" : "Atlas & SDK"],
@@ -1836,6 +1845,9 @@ export default function ImmunoGateConsole() {
         )}
 
         {tab === "graph" && <ThreatGraphView lang={lang} />}
+        {tab === "workbench" && (
+          <CalibrationWorkbenchView lang={lang} initialSubTab={workbenchSubTab} />
+        )}
         {tab === "history" && <PromptHistoryView lang={lang} />}
       </main>
 

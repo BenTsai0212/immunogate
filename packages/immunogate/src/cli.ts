@@ -7,8 +7,11 @@ import { config as loadDotenv } from "dotenv";
 import {
   createImmunoGate,
   DEFAULT_RED_TEAM_SUITE,
+  formatBenchmarkMarkdown,
+  formatBenchmarkTerminal,
   IMMUNOGATE_VERSION,
   resolveEmbeddingProvider,
+  runPublicBenchmark,
 } from "./index.js";
 import {
   formatRedTeamScorecard,
@@ -36,11 +39,12 @@ ${c.bold}Usage:${c.reset}
   npx immunogate <command> [options]
 
 ${c.bold}Commands:${c.reset}
-  ${c.cyan}init${c.reset}      Provision MongoDB collections, native TTL index, Atlas Vector Search
-            indexes, OWASP LLM01 starter antibodies, and .cursorrules / AGENTS.md
-  ${c.cyan}test${c.reset}      Run automated Red-Team & False-Positive benchmark against your cluster
-  ${c.cyan}status${c.reset}    Inspect live MongoDB policy, antibody count, and active TTL quarantine
-  ${c.cyan}studio${c.reset}    Launch local Developer Red-Team Studio UI on http://localhost:4111
+  ${c.cyan}init${c.reset}       Provision MongoDB collections, native TTL index, Atlas Vector Search
+             indexes, OWASP LLM01 starter antibodies, and .cursorrules / AGENTS.md
+  ${c.cyan}test${c.reset}       Run automated Red-Team & False-Positive smoke suite against your cluster
+  ${c.cyan}benchmark${c.reset}  Run 48-case public prompt-injection benchmark (Precision/Recall/FPR/Latency)
+  ${c.cyan}status${c.reset}     Inspect live MongoDB policy, antibody count, and active TTL quarantine
+  ${c.cyan}studio${c.reset}     Launch local Developer Red-Team Studio UI on http://localhost:4111
 
 ${c.bold}Common Options:${c.reset}
   --uri <mongodb_uri>       Override MONGODB_URI from .env.local / .env
@@ -48,6 +52,8 @@ ${c.bold}Common Options:${c.reset}
   --docs <collection>       Optional RAG docs collection for Gate 1 RBAC testing
   --pack <owasp|minimal|none>  Starter antibody pack for init (default: owasp)
   --write-rules <cursor|agents|both|none>  Generate coding-agent rules (default: both)
+  --mode <local|live>       Benchmark mode: offline local baseline (default) or live Atlas+Voyage
+  --markdown                Output benchmark report as GitHub-Flavored Markdown
   --min-score <0-100>       Exit code 1 if \`test\` score falls below threshold (CI gate)
   --json                    Machine-readable JSON output
   -y, --yes                 Non-interactive mode (accept defaults)
@@ -232,6 +238,37 @@ async function runStatus(flags: Record<string, string | boolean>): Promise<void>
   }
 }
 
+async function runBenchmark(flags: Record<string, string | boolean>): Promise<void> {
+  const c = getPalette(output.isTTY);
+  const mode = flags.mode === "live" ? "live" : "local";
+  const jsonOutput = Boolean(flags.json);
+  const markdownOutput = Boolean(flags.markdown);
+
+  if (mode === "live") {
+    const mongoUri = typeof flags.uri === "string" ? flags.uri : process.env.MONGODB_URI;
+    const dbName = typeof flags.db === "string" ? flags.db : process.env.MONGODB_DB || "immunogate";
+    if (!mongoUri || !mongoUri.startsWith("mongodb")) {
+      console.error(`${c.red}✖ MONGODB_URI is required for \`immunogate benchmark --mode live\`.${c.reset}`);
+      process.exit(1);
+    }
+    const shield = createImmunoGate({ mongoUri, dbName });
+    try {
+      const report = await runPublicBenchmark({ mode: "live", shield, version: IMMUNOGATE_VERSION });
+      if (jsonOutput) console.log(JSON.stringify(report, null, 2));
+      else if (markdownOutput) console.log(formatBenchmarkMarkdown(report));
+      else console.log(formatBenchmarkTerminal(report, output.isTTY));
+    } finally {
+      await shield.close();
+    }
+    return;
+  }
+
+  const report = await runPublicBenchmark({ mode: "local", version: IMMUNOGATE_VERSION });
+  if (jsonOutput) console.log(JSON.stringify(report, null, 2));
+  else if (markdownOutput) console.log(formatBenchmarkMarkdown(report));
+  else console.log(formatBenchmarkTerminal(report, output.isTTY));
+}
+
 async function main(): Promise<void> {
   loadProjectEnv(process.cwd());
   const { command, flags } = parseCliArgs(process.argv.slice(2));
@@ -253,6 +290,11 @@ async function main(): Promise<void> {
 
   if (command === "test") {
     await runTest(flags);
+    return;
+  }
+
+  if (command === "benchmark") {
+    await runBenchmark(flags);
     return;
   }
 

@@ -168,6 +168,12 @@ We believe open-source security tools should be explicit about **what is determi
   - **False Positive Auto-Invalidation:** Reporting a false positive against a matched antibody automatically marks the antibody `status: "invalidated"` (never silently deleted), logs an append-only `invalidated` entry in `antibody_audit_log`, and downgrades a re-review candidate back into `quarantine_patterns`.
   - **Embedding Model Drift Guard:** When `embeddingModel` changes (e.g. `voyage-3.5` → `voyage-4` or OpenAI), mismatched active antibodies are automatically invalidated and staged back into Quarantine via `reconcileEmbeddingModel()` (or automatically on `guard()`), preventing cross-space vector corruption.
 
+## Calibrated Anti-Poisoning Workbench & Public Benchmark (`v1.3.0`)
+
+- **3-Way Quarantine Workbench (ADR 0008 / ADR 0007):** Upgrade Quarantine reviews to three explicit verdicts (`reviewQuarantine`): **Confirm Attack → Promote**, **False Positive → Reset Trust**, or **Distill Benign Exception** (kept strictly separate from trust calibration per ADR 0007 so creating exceptions never relaxes review).
+- **Calibrated Letting-Go with Mandatory 1-in-5 Spot-Check:** Per-family trust is derived deterministically from append-only `antibody_audit_log`. After 5 consecutive clean human confirmations, ImmunoGate suggests opting into calibrated semi-auto while enforcing a **non-disableable 1-in-5 mandatory human spot-check**. Any false positive (during review or reported post-hoc) immediately reverts that family to **100% full human review**.
+- **Reproducible 48-Case Prompt-Injection Benchmark:** Run `npx immunogate benchmark --mode local --markdown` (offline deterministic baseline) or `--mode live` (real Atlas + Voyage AI) to measure **Precision, Recall, F1, False Positive Rate (16 benign hard-negatives), and p50/p95 Latency**. See [`docs/BENCHMARK.md`](./docs/BENCHMARK.md) or explore interactively at `/?tab=benchmark`.
+
 ---
 
 ## Monorepo Structure
@@ -176,18 +182,21 @@ We believe open-source security tools should be explicit about **what is determi
 ├── packages/
 │   └── immunogate/              # Publishable npm package (`immunogate` SDK + CLI + local Studio)
 │       ├── src/
-│       │   ├── shield.ts        # Core 3-gate MongoDB engine, telemetry, audit log, exceptions, $graphLookup & ADR 0013 invalidation
+│       │   ├── shield.ts        # Core 3-gate MongoDB engine, telemetry, audit log, exceptions, $graphLookup, ADR 0013 & ADR 0008
+│       │   ├── calibration.ts   # Pure ADR 0008/0007 trust derivation & mandatory 1-in-5 spot-check rule engine
+│       │   ├── benchmark.ts     # 48-case open prompt-injection & benign hard-negative benchmark suite + reporters
 │       │   ├── graph.ts         # Canonical threat_graph_edges builders, $graphLookup pipeline & deterministic graph assembly
 │       │   ├── sanitize.ts      # Unicode stripper, chunk scanner, wrapUntrustedContext() & redactPii()
 │       │   ├── providers.ts     # Pluggable Voyage AI / OpenAI / Gemini adapters
-│       │   ├── antibodies.ts    # 16 OWASP LLM01 starter antibodies & benchmark suite
+│       │   ├── antibodies.ts    # 16 OWASP LLM01 starter antibodies & smoke suite
 │       │   ├── next.ts          # Fail-closed Next.js App Router `withImmunoGate` middleware
-│       │   ├── cli.ts           # `npx immunogate init | test | status | studio`
-│       │   └── studio-server.ts # Standalone local Developer Studio HTTP server (Control Plane + Graph + History + Governance)
+│       │   ├── cli.ts           # `npx immunogate init | test | benchmark | status | studio`
+│       │   └── studio-server.ts # Standalone local Developer Studio HTTP server (Control Plane + Graph + Workbench + Benchmark + History)
 │       └── package.json
+├── docs/BENCHMARK.md            # Reproducible 48-case benchmark report (Precision / Recall / FPR / Latency)
 ├── examples/
 │   └── nextjs-rag/              # Minimal 5-line Next.js App Router starter
-├── src/                         # Hosted Starship X-Ray Playground, Threat Graph, Prompt History & Studio (Next.js 15)
+├── src/                         # Hosted Starship X-Ray Playground, Threat Graph, Calibrated Workbench, Benchmark & Prompt History (Next.js 15)
 ├── atlas-indexes/               # Reference Atlas Vector Search index definitions
 └── .github/workflows/ci.yml     # Automated SDK tests, workspace typecheck & Next.js build
 ```
@@ -197,8 +206,8 @@ We believe open-source security tools should be explicit about **what is determi
 ```bash
 npm install
 cp .env.example .env.local       # Optional for UI preview; add MONGODB_URI + VOYAGE_API_KEY + GEMINI_API_KEY for live Atlas mode
-npm run test:sdk                 # Run SDK, $graphLookup, ADR 0013 invalidation, PII redaction & Studio HTTP tests (28 tests)
+npm run test:sdk                 # Run SDK, ADR 0008 calibration, benchmark, $graphLookup, ADR 0013 & Studio HTTP tests (31 tests)
 npm run typecheck                # Typecheck root app + immunogate package
-npm run dev                      # Start Starship Playground, Threat Graph & Prompt History on http://localhost:3000 (works in Preview Mode even without .env.local!)
+npm run dev                      # Start Playground, Threat Graph, Workbench & Benchmark on http://localhost:3000 (works in Preview Mode without .env.local!)
 ```
 
