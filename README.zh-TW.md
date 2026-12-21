@@ -188,10 +188,10 @@ npx immunogate studio --host 0.0.0.0 --token "$IMMUNOGATE_STUDIO_TOKEN"
 
 我們嚴格區分「確定性安全保證」與「機率性縱深防禦」，並**並列公開 Precision、Recall 與 FPR** 與所有漏網範例：
 
-| 驗證面向 | 測試基準 / 工具 | 實測結果（Precision · Recall · FPR） | 完整報告 / 重現指令 |
+| 驗證面向 | 測試基準 / 工具 | 實測結果（Precision · Recall · FPR · 延遲） | 完整報告 / 重現腳本 |
 | :--- | :--- | :--- | :--- |
-| **防誤殺壓力測試（Over-Defense）** | [`leolee99/NotInject`](https://huggingface.co/datasets/leolee99/NotInject)（含 1–3 個資安觸發詞的合法問句） | **離線全集（339/339）：0.0% FPR（0.08ms）** · **Live Gemini（`40/40`）：2.5% FPR** *（對比 Voyage `rerank-2.5` 64.7% FPR——這也是 Gate 3 預設優先採用分類器／LLM Judge 而非檢索 Reranker 的實證依據）* | [`docs/EXTERNAL_BENCHMARK.md`](./docs/EXTERNAL_BENCHMARK.md) |
-| **外部未見過野生攻擊集** | [`deepset/prompt-injections`](https://huggingface.co/datasets/deepset/prompt-injections) ＋ [`xTRam1/safe-guard`](https://huggingface.co/datasets/xTRam1/safe-guard-prompt-injection) | **Live Gemini（`n=116/120` 分層實測）：`safe-guard` 100.0% Prec · 100.0% Recall · 0.0% FPR；`deepset` 87.5% Prec · 53.8% Recall · 4.0% FPR（~3.0s）** · **離線全集（655 題）：100.0% Prec · 22.0% Recall · 0.0% FPR（0.1ms）** | `node scripts/external-benchmark.mjs --mode compare --write` |
+| **防誤殺壓力測試（Over-Defense）** | [`leolee99/NotInject`](https://huggingface.co/datasets/leolee99/NotInject)（339 題含 1–3 個觸發詞的合法問句） | **離線（339/339）：0.0% FPR（0.08ms）** · **Gemini（`40/40`）：2.5% FPR（~3.4s）** · **Meta Llama Prompt Guard 2（`339/339` 本機自架）：6.5% FPR（17ms）** *（對比 ProtectAI DeBERTa-v3 `42.8%` 與 Voyage `rerank-2.5` `64.7%` FPR）* | [`docs/EXTERNAL_BENCHMARK.md`](./docs/EXTERNAL_BENCHMARK.md) |
+| **外部未見過野生攻擊集** | [`deepset/prompt-injections`](https://huggingface.co/datasets/deepset/prompt-injections) ＋ [`xTRam1/safe-guard`](https://huggingface.co/datasets/xTRam1/safe-guard-prompt-injection) | **Gemini（`n=116/120`）：`safe-guard` 100.0% Rec / 0.0% FPR、`deepset` 53.8% Rec（~3.0s）** · **ProtectAI DeBERTa-v3（`655/655` 本機自架）：`safe-guard` 79.4% Rec / 0.0% FPR、`deepset` 36.7% Rec（~29ms）** · **Llama Prompt Guard 2（`655/655` 本機自架）：`safe-guard` 47.6% Rec / 0.0% FPR（~23ms）** · **離線（`655/655`）：22.0% Rec / 0.0% FPR（0.1ms）** | [`scripts/prompt-guard-sidecar.py`](./scripts/prompt-guard-sidecar.py) |
 | **端到端 RAG 紅隊對照（Before vs After）** | Promptfoo 自訂 RAG Provider（RBAC 外洩 / PDF 投毒 / 直接、ChatML、角色扮演、中文與 Unicode 注入） | **攻擊成功率 100.0% → 0.0%** · 合法查詢 100% 保留 | [`docs/REDTEAM_BEFORE_AFTER.md`](./docs/REDTEAM_BEFORE_AFTER.md) |
 | **程式碼與依賴安全衛生** | GitHub **CodeQL SAST**（`security-extended`）＋ `npm audit` ＋ SDK 測試套件 | **CodeQL 0 告警 · SDK `npm audit` 0 漏洞（`mongodb@^7.10.1`）· 35/35 測試全過** | [`SECURITY.md`](./SECURITY.md) |
 

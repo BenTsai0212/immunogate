@@ -116,10 +116,10 @@ const overview = await gate.getCalibrationSummary();
 await gate.setCalibrationMode({ family: "system_override", mode: "semi_auto" });
 ```
 
-- **Verified Unseen External Benchmarks (655 HuggingFace Prompts):**
-  - `leolee99/NotInject` (Over-Defense / FPR): **Offline 0.0% FPR (0/339)** · **Live Gemini (`40/40`): 2.5% FPR** *(vs retrieval reranker `rerank-2.5` 64.7% FPR — why Gate 3 defaults to classifier/LLM judge)*.
-  - `xTRam1/safe-guard-prompt-injection`: **Live Gemini (`n=116/120` stratified): 100.0% Prec · 100.0% Recall · 0.0% FPR** (~2.9s).
-  - Full methodology, failure samples & reproducibility commands: [`docs/EXTERNAL_BENCHMARK.md`](https://github.com/BenTsai0212/immunogate/blob/main/docs/EXTERNAL_BENCHMARK.md).
+- **Verified Unseen External Benchmarks (5 Engines Across 655 Public HuggingFace Prompts):**
+  - `leolee99/NotInject` (Over-Defense / FPR): **Offline 0.0% (0/339)** · **Live Gemini (`40/40`): 2.5%** · **Meta Llama Prompt Guard 2 (`339/339` self-hosted): 6.5% (17ms)** *(vs ProtectAI DeBERTa-v3 `42.8%` & Voyage `rerank-2.5` `64.7%`)*.
+  - `xTRam1/safe-guard-prompt-injection`: **Live Gemini: 100.0% Rec / 0.0% FPR (~2.9s)** · **ProtectAI DeBERTa-v3 (`200/200` self-hosted): 79.4% Rec / 0.0% FPR (32ms)** · **Meta Llama Prompt Guard 2 (`200/200` self-hosted): 47.6% Rec / 0.0% FPR (31ms)**.
+  - Full 5-engine matrix, error analysis & self-hosted sidecar repro (`scripts/prompt-guard-sidecar.py`): [`docs/EXTERNAL_BENCHMARK.md`](https://github.com/BenTsai0212/immunogate/blob/main/docs/EXTERNAL_BENCHMARK.md).
 
 ## Documentation & Live Operator Console
 - **Live Operator Console:** https://immunogate.vercel.app
