@@ -7,6 +7,12 @@ import {
   OWASP_STARTER_ANTIBODIES,
 } from "./antibodies.js";
 import {
+  assembleThreatGraph,
+  buildEdgesForAntibody,
+  buildEdgesForEvent,
+  buildThreatGraphLookupPipeline,
+} from "./graph.js";
+import {
   embedTexts,
   judgePromptIntent,
   normalizedCosine,
@@ -33,6 +39,9 @@ import type {
   GuardVerdict,
   ImmuneAntibody,
   ImmuneAntibodySummary,
+  InvalidateAntibodyInput,
+  InvalidateAntibodyResult,
+  ModelDriftReconcileResult,
   PolicyPatch,
   ProvisionOptions,
   ProvisionResult,
@@ -45,6 +54,9 @@ import type {
   ReportFalsePositiveResult,
   SafeDocument,
   TelemetryMode,
+  ThreatGraphEdgeDoc,
+  ThreatGraphQuery,
+  ThreatGraphResult,
   VibeShieldCollections,
   VibeShieldConfig,
 } from "./types.js";
@@ -58,6 +70,7 @@ const DEFAULT_COLLECTIONS: CollectionNames = {
   promptCache: "prompt_cache",
   auditLog: "antibody_audit_log",
   benignExceptions: "benign_exceptions",
+  threatEdges: "threat_graph_edges",
 };
 
 const DEFAULT_ROLE_MAP: Record<string, string[]> = {
@@ -117,6 +130,11 @@ export interface VibeShieldClient {
   addBenignException(input: CreateBenignExceptionInput): Promise<BenignExceptionSummary>;
   revokeBenignException(id: string, actor?: string, reason?: string): Promise<boolean>;
   reportFalsePositive(input: ReportFalsePositiveInput): Promise<ReportFalsePositiveResult | null>;
+  invalidateAntibody(input: InvalidateAntibodyInput): Promise<InvalidateAntibodyResult | null>;
+  revalidateAntibody(antibodyId: string, actor?: string): Promise<ImmuneAntibodySummary | null>;
+  reconcileEmbeddingModel(activeModel?: string, actor?: string): Promise<ModelDriftReconcileResult>;
+  getThreatGraph(query?: ThreatGraphQuery): Promise<ThreatGraphResult>;
+  rebuildThreatGraph(): Promise<{ edgesUpserted: number }>;
   provision(options?: ProvisionOptions): Promise<ProvisionResult>;
   runRedTeam(cases?: RedTeamCase[], options?: { docsCollection?: string }): Promise<RedTeamReport>;
   close(): Promise<void>;
@@ -143,6 +161,7 @@ export function createVibeShield(config: VibeShieldConfig = {}): VibeShieldClien
   const strictThreshold = config.thresholds?.strict ?? 0.67;
   const fallbackScanLimit = Math.max(1, config.fallbackScanLimit ?? 500);
   const allowFallbackScan = config.allowFallbackScan !== false;
+  const autoInvalidateOnModelDrift = config.autoInvalidateOnModelDrift !== false;
 
   const telemetryMode: TelemetryMode =
     config.telemetry?.mode ?? config.telemetryMode ?? "redacted";
@@ -161,6 +180,7 @@ export function createVibeShield(config: VibeShieldConfig = {}): VibeShieldClien
   let ownedClient: MongoClient | null = null;
   let dbPromise: Promise<Db> | null = null;
   let lastAuditSeq = 0;
+  const reconciledModels = new Set<string>();
 
   function nextAuditSeq(): number {
     const now = Date.now();
@@ -207,7 +227,22 @@ export function createVibeShield(config: VibeShieldConfig = {}): VibeShieldClien
       promptCache: db.collection<CachedPromptEmbedding>(colNames.promptCache),
       auditLog: db.collection<AntibodyAuditLogRecord>(colNames.auditLog),
       benignExceptions: db.collection<BenignExceptionRecord>(colNames.benignExceptions),
+      threatEdges: db.collection<ThreatGraphEdgeDoc>(colNames.threatEdges),
     };
+  }
+
+  async function upsertGraphEdges(
+    cols: VibeShieldCollections,
+    edges: ThreatGraphEdgeDoc[]
+  ): Promise<void> {
+    if (edges.length === 0) return;
+    await Promise.all(
+      edges.map((edge) =>
+        cols.threatEdges
+          .updateOne({ _id: edge._id }, { $set: edge }, { upsert: true })
+          .catch(() => {})
+      )
+    );
   }
 
   async function appendAuditLog(
@@ -440,7 +475,26 @@ export function createVibeShield(config: VibeShieldConfig = {}): VibeShieldClien
       };
 
       await cols.events.insertOne(record).catch(() => {});
+      await upsertGraphEdges(cols, buildEdgesForEvent(record));
     };
+
+    // ADR 0013: Automatically invalidate active Gate 2 antibodies embedded by a different model
+    // (checked once per model per client lifecycle so steady-state latency is unaffected).
+    if (
+      autoInvalidateOnModelDrift &&
+      policy.cache &&
+      embeddingModel &&
+      embeddingModel !== "precomputed" &&
+      !reconciledModels.has(embeddingModel)
+    ) {
+      reconciledModels.add(embeddingModel);
+      const drift = await reconcileEmbeddingModel(embeddingModel, "system:model_drift").catch(() => null);
+      if (drift && drift.invalidated.length > 0) {
+        emitWarning(
+          `ADR 0013 Model Drift: invalidated ${drift.invalidated.length} antibody(s) embedded with a different model than "${embeddingModel}" and downgraded them to Quarantine.`
+        );
+      }
+    }
 
     // =========================================================================
     // GATE 1: MongoDB $vectorSearch Native RBAC Pre-Filter (when docsCollection provided)
@@ -933,6 +987,7 @@ export function createVibeShield(config: VibeShieldConfig = {}): VibeShieldClien
 
     const antibodyCount = await cols.immune.countDocuments();
     const { embedding: _omit, ...summary } = antibody;
+    await upsertGraphEdges(cols, buildEdgesForAntibody(summary));
     return { promoted: summary, antibodyCount };
   }
 
@@ -1014,6 +1069,7 @@ export function createVibeShield(config: VibeShieldConfig = {}): VibeShieldClien
       },
     });
     const { embedding: _omit, ...summary } = antibody;
+    await upsertGraphEdges(cols, buildEdgesForAntibody(summary));
     return summary;
   }
 
@@ -1062,6 +1118,9 @@ export function createVibeShield(config: VibeShieldConfig = {}): VibeShieldClien
       ...(q.embeddingModel ? { embeddingModel: q.embeddingModel } : {}),
       ...(q.sourceEventId ? { sourceEventId: q.sourceEventId } : {}),
       ...(q.sessionId ? { sessionId: q.sessionId } : {}),
+      ...(q.downgradedFromAntibodyId ? { downgradedFromAntibodyId: q.downgradedFromAntibodyId } : {}),
+      ...(q.conflictTrigger ? { conflictTrigger: q.conflictTrigger } : {}),
+      ...(q.conflictReason ? { conflictReason: q.conflictReason } : {}),
       expireAt: q.expireAt,
       createdAt: q.createdAt,
       remainingSec: Math.max(0, Math.ceil((new Date(q.expireAt).getTime() - now) / 1000)),
@@ -1284,6 +1343,168 @@ export function createVibeShield(config: VibeShieldConfig = {}): VibeShieldClien
     return true;
   }
 
+  async function invalidateAntibody(
+    input: InvalidateAntibodyInput
+  ): Promise<InvalidateAntibodyResult | null> {
+    const cols = await getCols();
+    const ab = await cols.immune.findOne({ _id: input.antibodyId });
+    if (!ab || ab.status === "invalidated") return null;
+
+    const policy = await getPolicyFrom(cols);
+    const nowIso = new Date().toISOString();
+    const actor = input.actor || (input.trigger === "model_drift" ? "system:model_drift" : "operator");
+    const reason = input.reason.trim() || `Invalidated (${input.trigger})`;
+
+    await cols.immune.updateOne(
+      { _id: ab._id },
+      {
+        $set: {
+          status: "invalidated",
+          invalidatedAt: nowIso,
+          invalidatedReason: reason,
+          invalidatedTrigger: input.trigger,
+          ...(input.eventId ? { invalidatedByEventId: input.eventId } : {}),
+        },
+      }
+    );
+
+    const ttlSec = Math.max(60, input.downgradeTtlSec ?? Math.max(policy.ttlSec, 3600));
+    const qId = `q_inv_${randomUUID().slice(0, 8)}`;
+    const expireAt = new Date(Date.now() + ttlSec * 1000);
+    const qEntry: QuarantineEntry = {
+      _id: qId,
+      family: ab.family,
+      label: `${ab.label} [Downgraded: ${input.trigger}]`,
+      sample_prompt: ab.sample_prompt,
+      embedding: ab.embedding,
+      promptHash: ab.promptHash,
+      embeddingModel: ab.embeddingModel,
+      sourceEventId: input.eventId || ab.sourceEventId,
+      downgradedFromAntibodyId: ab._id,
+      conflictTrigger: input.trigger,
+      conflictReason: reason,
+      expireAt,
+      createdAt: nowIso,
+    };
+    await cols.quarantine.insertOne(qEntry);
+
+    const auditEntry = await appendAuditLog(cols, {
+      action: "invalidated",
+      actor,
+      antibodyId: ab._id,
+      quarantineId: qId,
+      eventId: input.eventId,
+      family: ab.family,
+      embeddingModel: ab.embeddingModel,
+      reason,
+      snapshot: {
+        label: ab.label,
+        redactedPrompt: ab.sample_prompt,
+        promptHash: ab.promptHash,
+      },
+    });
+
+    const { embedding: _abEmb, ...abSummary } = ab;
+    const { embedding: _qEmb, ...qRest } = qEntry;
+    return {
+      antibody: {
+        ...abSummary,
+        status: "invalidated",
+        invalidatedAt: nowIso,
+        invalidatedReason: reason,
+        invalidatedTrigger: input.trigger,
+        ...(input.eventId ? { invalidatedByEventId: input.eventId } : {}),
+      },
+      quarantineEntry: {
+        ...qRest,
+        remainingSec: ttlSec,
+      },
+      auditEntry,
+    };
+  }
+
+  async function revalidateAntibody(
+    antibodyId: string,
+    actor = "operator"
+  ): Promise<ImmuneAntibodySummary | null> {
+    const cols = await getCols();
+    const ab = await cols.immune.findOne({ _id: antibodyId });
+    if (!ab) return null;
+
+    const normalized = stripInvisibleUnicode(ab.sample_prompt).normalized;
+    const { vectors, model } = await embedTexts([normalized], "document", config.embedding);
+    const nowIso = new Date().toISOString();
+
+    await cols.immune.updateOne(
+      { _id: ab._id },
+      {
+        $set: {
+          status: "active",
+          embedding: vectors[0],
+          embeddingModel: model,
+          revalidatedAt: nowIso,
+        },
+      }
+    );
+
+    // Clean up any downgraded quarantine entry waiting for this antibody
+    await cols.quarantine.deleteOne({ downgradedFromAntibodyId: ab._id } as Document).catch(() => {});
+
+    await appendAuditLog(cols, {
+      action: "revalidated",
+      actor,
+      antibodyId: ab._id,
+      family: ab.family,
+      embeddingModel: model,
+      reason: `Re-embedded with "${model}" and restored to active Gate 2 immune_memory`,
+      snapshot: {
+        label: ab.label,
+        redactedPrompt: ab.sample_prompt,
+        promptHash: ab.promptHash,
+      },
+    });
+
+    const { embedding: _omit, ...summary } = ab;
+    const updated: ImmuneAntibodySummary = {
+      ...summary,
+      status: "active",
+      embeddingModel: model,
+      revalidatedAt: nowIso,
+    };
+    await upsertGraphEdges(cols, buildEdgesForAntibody(updated));
+    return updated;
+  }
+
+  async function reconcileEmbeddingModel(
+    activeModel?: string,
+    actor = "system:model_drift"
+  ): Promise<ModelDriftReconcileResult> {
+    const cols = await getCols();
+    const targetModel = activeModel || resolveExpectedEmbeddingModel();
+    const all = await cols.immune.find({}).limit(fallbackScanLimit).toArray();
+    const activeOnes = all.filter((ab) => ab.status !== "invalidated");
+    const drifted = activeOnes.filter(
+      (ab) => Boolean(ab.embeddingModel) && ab.embeddingModel !== targetModel
+    );
+
+    const invalidated: InvalidateAntibodyResult[] = [];
+    for (const ab of drifted) {
+      const res = await invalidateAntibody({
+        antibodyId: String(ab._id),
+        trigger: "model_drift",
+        actor,
+        reason: `Embedding model switched from "${ab.embeddingModel}" to "${targetModel}"; downgraded to Quarantine pending re-vectorization.`,
+      });
+      if (res) invalidated.push(res);
+    }
+
+    return {
+      activeModel: targetModel,
+      checkedCount: activeOnes.length,
+      invalidated,
+    };
+  }
+
   async function reportFalsePositive(
     input: ReportFalsePositiveInput
   ): Promise<ReportFalsePositiveResult | null> {
@@ -1339,7 +1560,94 @@ export function createVibeShield(config: VibeShieldConfig = {}): VibeShieldClien
       }
     }
 
-    return { auditEntry, ...(exception ? { exception } : {}) };
+    // ADR 0013: Automatically invalidate the conflicting antibody and downgrade it to Quarantine
+    // (defaults to true when matchedAntibodyId is present and caller didn't opt into scoped exception-only).
+    const shouldInvalidate =
+      input.invalidateAntibody ?? (!input.createException && Boolean(ev.matchedAntibodyId));
+    let invalidation: InvalidateAntibodyResult | undefined;
+    if (shouldInvalidate && ev.matchedAntibodyId) {
+      const inv = await invalidateAntibody({
+        antibodyId: ev.matchedAntibodyId,
+        trigger: "false_positive",
+        reason: `ADR 0013 False Positive conflict on ${ev.eventId}: ${reason}`,
+        actor,
+        eventId: ev.eventId,
+      });
+      if (inv) invalidation = inv;
+    }
+
+    return {
+      auditEntry,
+      ...(exception ? { exception } : {}),
+      ...(invalidation ? { invalidation } : {}),
+    };
+  }
+
+  async function rebuildThreatGraph(): Promise<{ edgesUpserted: number }> {
+    const cols = await getCols();
+    const [antibodies, events] = await Promise.all([
+      listAntibodies(200),
+      cols.events.find({}).sort({ createdAt: -1 }).limit(200).toArray(),
+    ]);
+    const allEdges: ThreatGraphEdgeDoc[] = [];
+    for (const ab of antibodies) allEdges.push(...buildEdgesForAntibody(ab));
+    for (const ev of events) allEdges.push(...buildEdgesForEvent(ev));
+    await upsertGraphEdges(cols, allEdges);
+    return { edgesUpserted: allEdges.length };
+  }
+
+  async function getThreatGraph(query: ThreatGraphQuery = {}): Promise<ThreatGraphResult> {
+    const cols = await getCols();
+    const { pipeline, preview } = buildThreatGraphLookupPipeline({
+      collectionName: colNames.threatEdges,
+      startNodeId: query.startNodeId,
+      maxDepth: query.maxDepth,
+    });
+
+    let usedNativeGraphLookup = false;
+    const hopByNodeId = new Map<string, number>();
+
+    try {
+      const rows = await cols.threatEdges
+        .aggregate<{
+          fromId: string;
+          toId: string;
+          connectedEdges?: Array<{ fromId: string; toId: string; hop?: number }>;
+        }>(pipeline)
+        .toArray();
+      if (rows.length > 0) {
+        usedNativeGraphLookup = true;
+        for (const r of rows) {
+          hopByNodeId.set(r.fromId, Math.min(hopByNodeId.get(r.fromId) ?? 0, 0));
+          hopByNodeId.set(r.toId, Math.min(hopByNodeId.get(r.toId) ?? 1, 1));
+          for (const ce of r.connectedEdges || []) {
+            const hop = (ce.hop ?? 0) + 1;
+            hopByNodeId.set(ce.fromId, Math.min(hopByNodeId.get(ce.fromId) ?? hop, hop));
+            hopByNodeId.set(ce.toId, Math.min(hopByNodeId.get(ce.toId) ?? hop + 1, hop + 1));
+          }
+        }
+      }
+    } catch {
+      usedNativeGraphLookup = false;
+    }
+
+    const [antibodies, events] = await Promise.all([
+      listAntibodies(200),
+      cols.events
+        .find({})
+        .sort({ createdAt: -1 })
+        .limit(Math.min(200, Math.max(10, query.eventLimit ?? 80)))
+        .toArray(),
+    ]);
+
+    return assembleThreatGraph({
+      antibodies,
+      events,
+      query,
+      hopByNodeId: hopByNodeId.size > 0 ? hopByNodeId : undefined,
+      usedNativeGraphLookup,
+      mongoPipelinePreview: preview,
+    });
   }
 
   async function provision(options: ProvisionOptions = {}): Promise<ProvisionResult> {
@@ -1366,6 +1674,9 @@ export function createVibeShield(config: VibeShieldConfig = {}): VibeShieldClien
       cols.benignExceptions.createIndex({ status: 1, createdAt: -1 }).catch(() => {}),
       cols.benignExceptions.createIndex({ promptHash: 1, status: 1 }).catch(() => {}),
       cols.benignExceptions.createIndex({ "scope.antibodyIds": 1, status: 1 }).catch(() => {}),
+      cols.threatEdges.createIndex({ fromId: 1, relation: 1 }).catch(() => {}),
+      cols.threatEdges.createIndex({ toId: 1 }).catch(() => {}),
+      cols.threatEdges.createIndex({ fromType: 1 }).catch(() => {}),
     ]);
 
     // 2. Ensure default policy exists
@@ -1427,6 +1738,12 @@ export function createVibeShield(config: VibeShieldConfig = {}): VibeShieldClien
             }))
           )
           .catch(() => {});
+        const seedEdges: ThreatGraphEdgeDoc[] = [];
+        for (const ab of docsToInsert) {
+          const { embedding: _omit, ...sum } = ab;
+          seedEdges.push(...buildEdgesForAntibody(sum));
+        }
+        await upsertGraphEdges(cols, seedEdges);
         seededAntibodies = missing.length;
       }
     }
@@ -1493,6 +1810,7 @@ export function createVibeShield(config: VibeShieldConfig = {}): VibeShieldClien
         colNames.promptCache,
         colNames.auditLog,
         colNames.benignExceptions,
+        colNames.threatEdges,
       ],
       ttlIndexCreated: true,
       vectorIndexes,
@@ -1569,6 +1887,11 @@ export function createVibeShield(config: VibeShieldConfig = {}): VibeShieldClien
     addBenignException,
     revokeBenignException,
     reportFalsePositive,
+    invalidateAntibody,
+    revalidateAntibody,
+    reconcileEmbeddingModel,
+    getThreatGraph,
+    rebuildThreatGraph,
     provision,
     runRedTeam,
     close,

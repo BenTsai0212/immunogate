@@ -38,6 +38,7 @@ export interface CollectionNames {
   promptCache: string;
   auditLog: string;
   benignExceptions: string;
+  threatEdges: string;
 }
 
 export interface IntentVerdict {
@@ -120,6 +121,11 @@ export interface VibeShieldConfig {
   telemetryMode?: TelemetryMode;
   /** Privacy-first telemetry, PII redaction, and tiered Native TTL retention settings. */
   telemetry?: TelemetryConfig;
+  /**
+   * ADR 0013: Automatically invalidate active Gate 2 antibodies whose `embeddingModel` differs
+   * from the currently active embedding model and downgrade them to Quarantine for human review (default: true).
+   */
+  autoInvalidateOnModelDrift?: boolean;
   /** Optional warning callback for degraded paths (e.g. `$vectorSearch` errors or fallback activation). */
   onWarning?: (warning: string) => void;
 }
@@ -153,6 +159,7 @@ export interface SafeDocument {
 }
 
 export type AntibodyStatus = "active" | "invalidated";
+export type InvalidationTrigger = "false_positive" | "model_drift" | "manual";
 
 export interface ImmuneAntibody {
   _id: string;
@@ -166,6 +173,11 @@ export interface ImmuneAntibody {
   promptHash?: string;
   sourceEventId?: string;
   sourceQuarantineId?: string;
+  invalidatedAt?: string;
+  invalidatedReason?: string;
+  invalidatedTrigger?: InvalidationTrigger;
+  invalidatedByEventId?: string;
+  revalidatedAt?: string;
   createdAt: string;
 }
 
@@ -181,6 +193,10 @@ export interface QuarantineEntry {
   embeddingModel?: string;
   sourceEventId?: string;
   sessionId?: string;
+  /** Present when downgraded back to Quarantine via ADR 0013 auto-invalidation. */
+  downgradedFromAntibodyId?: string;
+  conflictTrigger?: InvalidationTrigger;
+  conflictReason?: string;
   expireAt: Date;
   createdAt: string;
 }
@@ -300,6 +316,7 @@ export type AntibodyAuditAction =
   | "exception_created"
   | "exception_revoked"
   | "invalidated"
+  | "revalidated"
   | "deleted";
 
 export interface AntibodyAuditLogRecord {
@@ -435,11 +452,141 @@ export interface ReportFalsePositiveInput {
   createException?: boolean;
   exceptionLabel?: string;
   exceptionPatternType?: BenignExceptionPatternType;
+  /**
+   * ADR 0013: Automatically invalidate the matched antibody and downgrade it to Quarantine.
+   * Defaults to `true` when the event matched an antibody and `createException` is not set;
+   * pass `true` explicitly to both invalidate the antibody and create an exception.
+   */
+  invalidateAntibody?: boolean;
+}
+
+export interface InvalidateAntibodyInput {
+  antibodyId: string;
+  trigger: InvalidationTrigger;
+  reason: string;
+  actor?: string;
+  eventId?: string;
+  downgradeTtlSec?: number;
+}
+
+export interface InvalidateAntibodyResult {
+  antibody: ImmuneAntibodySummary;
+  quarantineEntry: QuarantineSummary;
+  auditEntry: AntibodyAuditLogRecord;
+}
+
+export interface ModelDriftReconcileResult {
+  activeModel: string;
+  checkedCount: number;
+  invalidated: InvalidateAntibodyResult[];
 }
 
 export interface ReportFalsePositiveResult {
   auditEntry: AntibodyAuditLogRecord;
   exception?: BenignExceptionSummary;
+  invalidation?: InvalidateAntibodyResult;
+}
+
+export type ThreatNodeType = "family" | "antibody" | "event" | "doc" | "session";
+export type ThreatEdgeRelation =
+  | "HAS_ANTIBODY"
+  | "BLOCKED_BY"
+  | "QUARANTINED_AS"
+  | "TARGETED_DOC"
+  | "POISONED_CHUNK"
+  | "IN_SESSION"
+  | "FALSE_POSITIVE_ON";
+
+export interface ThreatGraphEdgeDoc {
+  _id: string;
+  fromId: string;
+  fromType: ThreatNodeType;
+  fromLabel: string;
+  toId: string;
+  toType: ThreatNodeType;
+  toLabel: string;
+  relation: ThreatEdgeRelation;
+  weight: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ThreatGraphNode {
+  id: string;
+  type: ThreatNodeType;
+  label: string;
+  shortLabel: string;
+  degree: number;
+  status?: "active" | "invalidated" | "blocked" | "quarantined" | "allowed";
+  meta?: {
+    family?: string;
+    role?: string;
+    decision?: string;
+    gate?: number;
+    score?: number;
+    embeddingModel?: string;
+    invalidatedTrigger?: InvalidationTrigger;
+    invalidatedReason?: string;
+    promptHash?: string;
+    redactedPrompt?: string;
+    piiCount?: number;
+    createdAt?: string;
+    eventCount?: number;
+  };
+}
+
+export interface ThreatGraphEdge {
+  id: string;
+  source: string;
+  target: string;
+  relation: ThreatEdgeRelation;
+  weight: number;
+  hop?: number;
+}
+
+export interface ThreatTimelineEntry {
+  eventId: string;
+  createdAt: string;
+  decision: string;
+  stoppedAtGate: number;
+  role: string;
+  sessionId?: string;
+  family?: string;
+  antibodyId?: string;
+  score?: number;
+  redactedPrompt: string;
+  promptHash?: string;
+  embeddingModel?: string;
+  targetedDocIds?: string[];
+  piiCount?: number;
+  nodeIds: string[];
+}
+
+export interface ThreatGraphQuery {
+  /** Optional starting node ID for focused `$graphLookup` traversal (e.g. `family:system_override`, `antibody:ab_...`, `session:sess_...`). */
+  startNodeId?: string;
+  /** Maximum hop depth for MongoDB `$graphLookup` (default: 3, max: 5). */
+  maxDepth?: number;
+  /** Filter node types included in response. */
+  types?: ThreatNodeType[];
+  /** Maximum number of recent events included in graph construction (default: 80). */
+  eventLimit?: number;
+}
+
+export interface ThreatGraphResult {
+  nodes: ThreatGraphNode[];
+  edges: ThreatGraphEdge[];
+  timeline: ThreatTimelineEntry[];
+  stats: {
+    families: number;
+    antibodies: number;
+    invalidatedAntibodies: number;
+    events: number;
+    docs: number;
+    sessions: number;
+    usedNativeGraphLookup: boolean;
+  };
+  mongoPipelinePreview: string;
 }
 
 export interface StarterAntibody {
@@ -507,5 +654,6 @@ export interface VibeShieldCollections {
   promptCache: Collection<CachedPromptEmbedding>;
   auditLog: Collection<AntibodyAuditLogRecord>;
   benignExceptions: Collection<BenignExceptionRecord>;
+  threatEdges: Collection<ThreatGraphEdgeDoc>;
 }
 

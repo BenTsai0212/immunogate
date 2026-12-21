@@ -73,6 +73,27 @@ const gate = createImmunoGate({
 - **Append-Only Governance (`antibody_audit_log`) & Scoped Exceptions (`benign_exceptions`):** Every quarantine, promotion, false-positive report, and exception lifecycle action is recorded append-only. Active scoped benign exceptions downgrade Gate 2 antibody hits to Gate 3 Rerank verification (and never bypass Gate 1 RBAC).
 - **Searchable Studio History:** Launch `npx immunogate studio` to search/filter Prompt History by text, `promptHash`, `sessionId`, decision, role, or gate, manage `benign_exceptions`, and inspect `antibody_audit_log`.
 
+## MongoDB `$graphLookup` Threat Graph & Auto-Invalidation (`v1.2.0`)
+
+```ts
+// Traverse Attack Family <-> Antibody <-> Events <-> Targeted Docs <-> Session/Role via native $graphLookup
+const graph = await gate.getThreatGraph({ maxDepth: 2 });
+
+// ADR 0013: Invalidate a conflicted antibody and downgrade back to TTL Quarantine
+await gate.invalidateAntibody({
+  antibodyId: "ab_1234",
+  trigger: "false_positive",
+  reason: "Blocked benign password-reset inquiry",
+  downgradeToQuarantine: true,
+});
+
+// Detect & auto-invalidate antibodies created with an older embedding model
+const drift = await gate.reconcileEmbeddingModel();
+```
+
+- **Native `$graphLookup` (`threat_graph_edges`):** Single-database threat topology & variant timeline in `npx immunogate studio` (zero external graph DB).
+- **Conflict & Model-Drift Auto-Invalidation (ADR 0013):** False-positive reports or `embeddingModel` switches mark affected antibodies `status: "invalidated"` (append-only audit trail preserved) and stage them back in `quarantine_patterns` for human re-review.
+
 ## Documentation & Live Interactive Sandbox
 - **Live Playground & Dev Studio:** https://immunogate.vercel.app
 - **Full Documentation, Security Model & Examples:** https://github.com/BenTsai0212/immunogate

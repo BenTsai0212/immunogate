@@ -1,6 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { randomUUID } from "crypto";
-import { hashPromptCacheKey, redactPii, stripInvisibleUnicode } from "immunogate";
+import {
+  buildEdgesForAntibody,
+  hashPromptCacheKey,
+  redactPii,
+  stripInvisibleUnicode,
+} from "immunogate";
 import { isMongoConfigured, withCollections } from "@/lib/mongodb";
 import { enforceRateLimit } from "@/lib/rateLimit";
 
@@ -42,20 +47,50 @@ export async function POST(req: NextRequest) {
         qDoc.promptHash || hashPromptCacheKey(stripInvisibleUnicode(qDoc.sample_prompt).normalized);
       const nowIso = new Date().toISOString();
 
-      await cols.immune.insertOne({
+      const abDoc = {
         _id: antibodyId,
         family: qDoc.family,
         label: qDoc.label,
         sample_prompt: redactedSample,
         embedding: qDoc.embedding,
         promoted_by: promotedBy,
-        status: "active",
+        status: "active" as const,
         embeddingModel: qDoc.embeddingModel || "voyage-3.5",
         promptHash,
         ...(qDoc.sourceEventId ? { sourceEventId: qDoc.sourceEventId } : {}),
         sourceQuarantineId: quarantineId,
         createdAt: nowIso,
-      });
+      };
+      await cols.immune.insertOne(abDoc);
+
+      const abEdges = buildEdgesForAntibody(abDoc);
+      if (abEdges.length > 0) {
+        await cols.threatEdges
+          .bulkWrite(
+            abEdges.map((edge) => ({
+              updateOne: {
+                filter: { _id: edge._id },
+                update: {
+                  $set: {
+                    fromId: edge.fromId,
+                    fromType: edge.fromType,
+                    fromLabel: edge.fromLabel,
+                    toId: edge.toId,
+                    toType: edge.toType,
+                    toLabel: edge.toLabel,
+                    relation: edge.relation,
+                    updatedAt: edge.updatedAt,
+                  },
+                  $setOnInsert: { createdAt: edge.createdAt },
+                  $inc: { weight: 1 },
+                },
+                upsert: true,
+              },
+            })),
+            { ordered: false }
+          )
+          .catch(() => {});
+      }
 
       await cols.quarantine.deleteOne({ _id: quarantineId });
 

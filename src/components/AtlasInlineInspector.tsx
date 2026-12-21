@@ -21,6 +21,7 @@ interface CollectionsApiResponse {
 const COLLECTION_ORDER: Array<{ key: AtlasCollectionKey; label: string }> = [
   { key: "immune_memory", label: "immune_memory" },
   { key: "quarantine_patterns", label: "quarantine_patterns" },
+  { key: "threat_graph_edges", label: "threat_graph_edges" },
   { key: "attack_events", label: "attack_events" },
   { key: "antibody_audit_log", label: "antibody_audit_log" },
   { key: "benign_exceptions", label: "benign_exceptions" },

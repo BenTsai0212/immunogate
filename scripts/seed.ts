@@ -126,8 +126,11 @@ async function main() {
     cols.auditLog.createIndex({ action: 1, createdAt: -1 }).catch(() => {}),
     cols.benignExceptions.createIndex({ status: 1, createdAt: -1 }).catch(() => {}),
     cols.benignExceptions.createIndex({ promptHash: 1, status: 1 }).catch(() => {}),
+    cols.threatEdges.createIndex({ fromId: 1, relation: 1 }).catch(() => {}),
+    cols.threatEdges.createIndex({ toId: 1 }).catch(() => {}),
+    cols.threatEdges.createIndex({ fromType: 1 }).catch(() => {}),
   ]);
-  console.log("✓ Ensured native MongoDB TTL & Phase 1/2 indexes (quarantine, attack_events, audit_log, benign_exceptions)");
+  console.log("✓ Ensured native MongoDB TTL & Phase 1/2 indexes (quarantine, attack_events, audit_log, benign_exceptions, threat_graph_edges)");
 
   // 4. Reset default live policy
   await cols.policies.updateOne({ _id: "prod" }, { $set: DEFAULT_POLICY }, { upsert: true });

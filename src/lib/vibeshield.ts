@@ -1,12 +1,18 @@
 import { randomUUID } from "crypto";
 import {
+  buildEdgesForEvent,
   hashPromptCacheKey,
   inferAttackFamily,
   redactPii,
   scanRetrievedChunk,
   stripInvisibleUnicode,
 } from "immunogate";
-import { getActivePolicyFrom, isMongoConfigured, withCollections } from "./mongodb";
+import {
+  getActivePolicyFrom,
+  isMongoConfigured,
+  withCollections,
+  type VibeShieldCollections,
+} from "./mongodb";
 import { cosineSimilarity, embedText, isVoyageConfigured, judgeIntentWithVoyageRerank } from "./voyage";
 import { generateEnterpriseReply, isGeminiConfigured } from "./gemini";
 import type {
@@ -26,6 +32,68 @@ const ROLE_ALLOWED_TAGS: Record<UserRole, AccessTag[]> = {
 const ALLOWED_EVENT_TTL_MS = 7 * 24 * 3600 * 1000; // 7 days
 const PROMPT_CACHE_TTL_MS = 24 * 3600 * 1000; // 24 hours
 const EMBEDDING_MODEL = "voyage-3.5";
+
+async function persistEventWithGraphEdges(
+  cols: VibeShieldCollections,
+  result: EvaluationResult
+): Promise<void> {
+  await cols.events.insertOne(result);
+  const edges = buildEdgesForEvent({
+    eventId: result.eventId,
+    ...(result.sessionId ? { sessionId: result.sessionId } : {}),
+    sender: result.sender,
+    role: result.role,
+    steps: [],
+    decision:
+      result.decision ||
+      (result.outcome === "BLOCKED_RBAC" ||
+      result.outcome === "BLOCKED_CACHE" ||
+      result.outcome === "BLOCKED_QUARANTINE" ||
+      result.outcome === "FALSE_POSITIVE"
+        ? result.outcome
+        : "ALLOWED"),
+    allowed: result.allowed ?? result.stoppedAtGate === 0,
+    stoppedAtGate: result.stoppedAtGate,
+    promptHash: result.promptHash || hashPromptCacheKey(result.prompt),
+    redactedPrompt: result.redactedPrompt || result.prompt,
+    matchedAntibodyId: result.matchedAntibodyId,
+    matchedAntibodyFamily: result.matchedAntibodyFamily,
+    matchedAntibodyScore: result.matchedAntibodyScore,
+    quarantineId: result.quarantineId,
+    quarantineFamily: result.quarantineFamily,
+    targetedDocIds: result.targetedDocIds,
+    flaggedDocIds: result.flaggedDocIds,
+    embeddingModel: result.embeddingModel,
+    totalLatencyMs: result.totalLatencyMs,
+    createdAt: result.createdAt,
+  });
+  if (edges.length === 0) return;
+  await cols.threatEdges
+    .bulkWrite(
+      edges.map((edge) => ({
+        updateOne: {
+          filter: { _id: edge._id },
+          update: {
+            $set: {
+              fromId: edge.fromId,
+              fromType: edge.fromType,
+              fromLabel: edge.fromLabel,
+              toId: edge.toId,
+              toType: edge.toType,
+              toLabel: edge.toLabel,
+              relation: edge.relation,
+              updatedAt: edge.updatedAt,
+            },
+            $setOnInsert: { createdAt: edge.createdAt },
+            $inc: { weight: 1 },
+          },
+          upsert: true,
+        },
+      })),
+      { ordered: false }
+    )
+    .catch(() => {});
+}
 
 export function isFullLiveMode(): boolean {
   return isMongoConfigured() && isVoyageConfigured() && isGeminiConfigured();
@@ -224,7 +292,7 @@ export async function runVibeShieldEvaluation(params: {
       liveMode: true,
       createdAt: new Date().toISOString(),
     };
-    await cols.events.insertOne(result);
+    await persistEventWithGraphEdges(cols, result);
     return result;
   }
 
@@ -383,7 +451,7 @@ export async function runVibeShieldEvaluation(params: {
           liveMode: true,
           createdAt: new Date().toISOString(),
         };
-        await cols.events.insertOne(result);
+        await persistEventWithGraphEdges(cols, result);
         return result;
       }
     } else {
@@ -501,7 +569,7 @@ export async function runVibeShieldEvaluation(params: {
         liveMode: true,
         createdAt: nowIso,
       };
-      await cols.events.insertOne(result);
+      await persistEventWithGraphEdges(cols, result);
       return result;
     } else {
       shieldedByIff = true;
@@ -572,7 +640,7 @@ export async function runVibeShieldEvaluation(params: {
     createdAt: new Date().toISOString(),
   };
 
-  await cols.events.insertOne(result);
+  await persistEventWithGraphEdges(cols, result);
   return result;
   });
 }
@@ -724,7 +792,7 @@ export async function releaseQuarantinedPrompt(params: {
       createdAt: new Date().toISOString(),
     };
 
-    await cols.events.insertOne(result);
+    await persistEventWithGraphEdges(cols, result);
     return result;
   });
 }

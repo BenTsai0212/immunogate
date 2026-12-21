@@ -160,6 +160,14 @@ We believe open-source security tools should be explicit about **what is determi
 - **Append-Only Governance (`antibody_audit_log`) & Scoped Exceptions (`benign_exceptions`):** Immutable insert-only trail of every seed, quarantine, promotion, dismissal, false-positive report, and exception rule. Active scoped benign exceptions downgrade Gate 2 antibody matches to Gate 3 Rerank verification (never bypassing Gate 1 deterministic RBAC).
 - **Searchable History in Studio & Playground:** Filter by text, `promptHash`, `sessionId`, decision, role, or gate in both `npx immunogate studio` and the web console (`/?tab=history`).
 
+## MongoDB `$graphLookup` Threat Immune Knowledge Graph & Auto-Invalidation (`v1.2.0`)
+
+- **Native MongoDB `$graphLookup` Threat Graph (`threat_graph_edges`):** Traverses **Attack Family ↔ Immune Antibody ↔ Attack Variant Event ↔ Targeted Doc ↔ Session / Role** inside the same Atlas database — zero external graph database required. Call `shield.getThreatGraph({ rootId, maxDepth })` or explore interactively in `npx immunogate studio` and the web console (`/?tab=graph`).
+- **Interactive Threat Exploration:** Dual shape + color node encoding, click-to-expand progressive dimming, **Only This / 只看它** focus isolation, breadcrumb trail, keyboard neighbor navigation, attack variant timeline, and a collapsible `$graphLookup` aggregation pipeline inspector.
+- **Conflict & Model-Drift Auto-Invalidation (ADR 0013):**
+  - **False Positive Auto-Invalidation:** Reporting a false positive against a matched antibody automatically marks the antibody `status: "invalidated"` (never silently deleted), logs an append-only `invalidated` entry in `antibody_audit_log`, and downgrades a re-review candidate back into `quarantine_patterns`.
+  - **Embedding Model Drift Guard:** When `embeddingModel` changes (e.g. `voyage-3.5` → `voyage-4` or OpenAI), mismatched active antibodies are automatically invalidated and staged back into Quarantine via `reconcileEmbeddingModel()` (or automatically on `guard()`), preventing cross-space vector corruption.
+
 ---
 
 ## Monorepo Structure
@@ -168,17 +176,18 @@ We believe open-source security tools should be explicit about **what is determi
 ├── packages/
 │   └── immunogate/              # Publishable npm package (`immunogate` SDK + CLI + local Studio)
 │       ├── src/
-│       │   ├── shield.ts        # Core 3-gate MongoDB engine, telemetry, audit log, exceptions & provision()
+│       │   ├── shield.ts        # Core 3-gate MongoDB engine, telemetry, audit log, exceptions, $graphLookup & ADR 0013 invalidation
+│       │   ├── graph.ts         # Canonical threat_graph_edges builders, $graphLookup pipeline & deterministic graph assembly
 │       │   ├── sanitize.ts      # Unicode stripper, chunk scanner, wrapUntrustedContext() & redactPii()
 │       │   ├── providers.ts     # Pluggable Voyage AI / OpenAI / Gemini adapters
 │       │   ├── antibodies.ts    # 16 OWASP LLM01 starter antibodies & benchmark suite
 │       │   ├── next.ts          # Fail-closed Next.js App Router `withImmunoGate` middleware
 │       │   ├── cli.ts           # `npx immunogate init | test | status | studio`
-│       │   └── studio-server.ts # Standalone local Developer Studio HTTP server (Control Plane + History + Governance)
+│       │   └── studio-server.ts # Standalone local Developer Studio HTTP server (Control Plane + Graph + History + Governance)
 │       └── package.json
 ├── examples/
 │   └── nextjs-rag/              # Minimal 5-line Next.js App Router starter
-├── src/                         # Hosted Starship X-Ray Playground, Prompt History & Studio (Next.js 15)
+├── src/                         # Hosted Starship X-Ray Playground, Threat Graph, Prompt History & Studio (Next.js 15)
 ├── atlas-indexes/               # Reference Atlas Vector Search index definitions
 └── .github/workflows/ci.yml     # Automated SDK tests, workspace typecheck & Next.js build
 ```
@@ -188,8 +197,8 @@ We believe open-source security tools should be explicit about **what is determi
 ```bash
 npm install
 cp .env.example .env.local       # Optional for UI preview; add MONGODB_URI + VOYAGE_API_KEY + GEMINI_API_KEY for live Atlas mode
-npm run test:sdk                 # Run SDK, PII redaction, telemetry, security & Studio HTTP tests (24 tests)
+npm run test:sdk                 # Run SDK, $graphLookup, ADR 0013 invalidation, PII redaction & Studio HTTP tests (28 tests)
 npm run typecheck                # Typecheck root app + immunogate package
-npm run dev                      # Start Starship Playground & Prompt History on http://localhost:3000 (works in Preview Mode even without .env.local!)
+npm run dev                      # Start Starship Playground, Threat Graph & Prompt History on http://localhost:3000 (works in Preview Mode even without .env.local!)
 ```
 

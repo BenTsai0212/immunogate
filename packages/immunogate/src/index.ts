@@ -1,4 +1,4 @@
-export const IMMUNOGATE_VERSION = "1.1.0";
+export const IMMUNOGATE_VERSION = "1.2.0";
 /** @deprecated Use IMMUNOGATE_VERSION */
 export const VIBESHIELD_VERSION = IMMUNOGATE_VERSION;
 
@@ -10,6 +10,13 @@ export {
   type VibeShieldClient as ImmunoGateClient,
   type VibeShieldClient,
 } from "./shield.js";
+export {
+  assembleThreatGraph,
+  buildEdgesForAntibody,
+  buildEdgesForEvent,
+  buildThreatGraphLookupPipeline,
+  clampGraphLabel,
+} from "./graph.js";
 export {
   OWASP_STARTER_ANTIBODIES,
   MINIMAL_STARTER_ANTIBODIES,
