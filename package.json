@@ -7,7 +7,7 @@
     "packages/*"
   ],
   "scripts": {
-    "dev": "next dev",
+    "dev": "npm run build:sdk && next dev",
     "build:sdk": "npm run build --workspace=immunogate",
     "build": "npm run build:sdk && next build",
     "start": "next start",
