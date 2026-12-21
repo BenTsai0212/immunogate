@@ -337,3 +337,88 @@ test("createStudioServer serves Developer Studio UI and live control-plane APIs"
   }
 });
 
+test("createStudioServer enforces authToken and custom authorize hook (fail-closed) on /api/*", async () => {
+  const minimalShield = {
+    getPolicy: async () => createDefaultPolicy("prod"),
+    listAntibodies: async () => [],
+    listQuarantine: async () => [],
+    listEvents: async () => [],
+    getCalibrationSummary: async () => ({
+      params: { suggestionThreshold: 5, spotCheckInterval: 5, minAutoPromoteConfidence: 0.85 },
+      families: [],
+      totals: {
+        familiesTracked: 0,
+        semiAutoFamilies: 0,
+        fullReviewFamilies: 0,
+        suggestionsReady: 0,
+        totalConfirmed: 0,
+        totalAutoPromoted: 0,
+        totalFalsePositives: 0,
+        postHocErrors: 0,
+        totalSpotChecks: 0,
+        totalExceptionsDistilled: 0,
+      },
+    }),
+  } as unknown as VibeShieldClient;
+
+  // 1. Static authToken enforcement
+  const tokenServer = createStudioServer({
+    shield: minimalShield,
+    dbName: "auth_test_db",
+    authToken: "super-secret-studio-token",
+  });
+  await new Promise<void>((resolve) => tokenServer.listen(0, "127.0.0.1", () => resolve()));
+  const tokenBase = `http://127.0.0.1:${(tokenServer.address() as AddressInfo).port}`;
+
+  try {
+    const noAuth = await fetch(`${tokenBase}/api/state`);
+    assert.equal(noAuth.status, 401);
+    assert.equal(noAuth.headers.get("x-content-type-options"), "nosniff");
+
+    const wrongAuth = await fetch(`${tokenBase}/api/state`, {
+      headers: { Authorization: "Bearer wrong-token" },
+    });
+    assert.equal(wrongAuth.status, 401);
+
+    const bearerOk = await fetch(`${tokenBase}/api/state`, {
+      headers: { Authorization: "Bearer super-secret-studio-token" },
+    });
+    assert.equal(bearerOk.status, 200);
+
+    const headerOk = await fetch(`${tokenBase}/api/state`, {
+      headers: { "x-immunogate-token": "super-secret-studio-token" },
+    });
+    assert.equal(headerOk.status, 200);
+  } finally {
+    await new Promise<void>((resolve) => tokenServer.close(() => resolve()));
+  }
+
+  // 2. Custom authorize hook (including fail-closed when hook throws)
+  let throwOnAuth = false;
+  const hookServer = createStudioServer({
+    shield: minimalShield,
+    dbName: "auth_hook_db",
+    authorize: (req) => {
+      if (throwOnAuth) throw new Error("OIDC verifier offline");
+      return req.headers["x-team-role"] === "secops";
+    },
+  });
+  await new Promise<void>((resolve) => hookServer.listen(0, "127.0.0.1", () => resolve()));
+  const hookBase = `http://127.0.0.1:${(hookServer.address() as AddressInfo).port}`;
+
+  try {
+    const denied = await fetch(`${hookBase}/api/state`, { headers: { "x-team-role": "guest" } });
+    assert.equal(denied.status, 401);
+
+    const allowed = await fetch(`${hookBase}/api/state`, { headers: { "x-team-role": "secops" } });
+    assert.equal(allowed.status, 200);
+
+    throwOnAuth = true;
+    const failedClosed = await fetch(`${hookBase}/api/state`, { headers: { "x-team-role": "secops" } });
+    assert.equal(failedClosed.status, 401);
+  } finally {
+    await new Promise<void>((resolve) => hookServer.close(() => resolve()));
+  }
+});
+
+

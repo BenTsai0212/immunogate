@@ -10,6 +10,7 @@ import {
   formatBenchmarkMarkdown,
   formatBenchmarkTerminal,
   IMMUNOGATE_VERSION,
+  parseExternalDataset,
   resolveEmbeddingProvider,
   runPublicBenchmark,
 } from "./index.js";
@@ -42,7 +43,7 @@ ${c.bold}Commands:${c.reset}
   ${c.cyan}init${c.reset}       Provision MongoDB collections, native TTL index, Atlas Vector Search
              indexes, OWASP LLM01 starter antibodies, and .cursorrules / AGENTS.md
   ${c.cyan}test${c.reset}       Run automated Red-Team & False-Positive smoke suite against your cluster
-  ${c.cyan}benchmark${c.reset}  Run 48-case public prompt-injection benchmark (Precision/Recall/FPR/Latency)
+  ${c.cyan}benchmark${c.reset}  Run built-in 48-case or external (--dataset) prompt-injection benchmark
   ${c.cyan}status${c.reset}     Inspect live MongoDB policy, antibody count, and active TTL quarantine
   ${c.cyan}studio${c.reset}     Launch local Developer Red-Team Studio UI on http://localhost:4111
 
@@ -53,7 +54,10 @@ ${c.bold}Common Options:${c.reset}
   --pack <owasp|minimal|none>  Starter antibody pack for init (default: owasp)
   --write-rules <cursor|agents|both|none>  Generate coding-agent rules (default: both)
   --mode <local|live>       Benchmark mode: offline local baseline (default) or live Atlas+Voyage
+  --dataset <path>          External JSON/JSONL dataset (deepset/NotInject/PINT-compatible)
   --markdown                Output benchmark report as GitHub-Flavored Markdown
+  --host <addr>             Studio bind host (default: 127.0.0.1; non-loopback requires --token)
+  --token <secret>          Require Bearer / x-immunogate-token auth on Studio /api/* routes
   --min-score <0-100>       Exit code 1 if \`test\` score falls below threshold (CI gate)
   --json                    Machine-readable JSON output
   -y, --yes                 Non-interactive mode (accept defaults)
@@ -243,6 +247,18 @@ async function runBenchmark(flags: Record<string, string | boolean>): Promise<vo
   const mode = flags.mode === "live" ? "live" : "local";
   const jsonOutput = Boolean(flags.json);
   const markdownOutput = Boolean(flags.markdown);
+  const datasetPath = typeof flags.dataset === "string" ? flags.dataset.trim() : undefined;
+
+  let customCases: ReturnType<typeof parseExternalDataset> | undefined;
+  if (datasetPath) {
+    const { readFileSync } = await import("node:fs");
+    const raw = readFileSync(datasetPath, "utf8");
+    customCases = parseExternalDataset(raw, datasetPath);
+    if (customCases.length === 0) {
+      console.error(`${c.red}✖ No valid cases found in dataset "${datasetPath}".${c.reset}`);
+      process.exit(1);
+    }
+  }
 
   if (mode === "live") {
     const mongoUri = typeof flags.uri === "string" ? flags.uri : process.env.MONGODB_URI;
@@ -253,7 +269,12 @@ async function runBenchmark(flags: Record<string, string | boolean>): Promise<vo
     }
     const shield = createImmunoGate({ mongoUri, dbName });
     try {
-      const report = await runPublicBenchmark({ mode: "live", shield, version: IMMUNOGATE_VERSION });
+      const report = await runPublicBenchmark({
+        mode: "live",
+        shield,
+        version: IMMUNOGATE_VERSION,
+        ...(customCases ? { cases: customCases } : {}),
+      });
       if (jsonOutput) console.log(JSON.stringify(report, null, 2));
       else if (markdownOutput) console.log(formatBenchmarkMarkdown(report));
       else console.log(formatBenchmarkTerminal(report, output.isTTY));
@@ -263,7 +284,11 @@ async function runBenchmark(flags: Record<string, string | boolean>): Promise<vo
     return;
   }
 
-  const report = await runPublicBenchmark({ mode: "local", version: IMMUNOGATE_VERSION });
+  const report = await runPublicBenchmark({
+    mode: "local",
+    version: IMMUNOGATE_VERSION,
+    ...(customCases ? { cases: customCases } : {}),
+  });
   if (jsonOutput) console.log(JSON.stringify(report, null, 2));
   else if (markdownOutput) console.log(formatBenchmarkMarkdown(report));
   else console.log(formatBenchmarkTerminal(report, output.isTTY));
@@ -308,6 +333,20 @@ async function main(): Promise<void> {
     const mongoUri = typeof flags.uri === "string" ? flags.uri : process.env.MONGODB_URI;
     const dbName = typeof flags.db === "string" ? flags.db : process.env.MONGODB_DB || "immunogate";
     const port = typeof flags.port === "string" ? Number(flags.port) : 4111;
+    const host = typeof flags.host === "string" ? flags.host.trim() : "127.0.0.1";
+    const authToken =
+      typeof flags.token === "string"
+        ? flags.token.trim()
+        : (process.env.IMMUNOGATE_STUDIO_TOKEN || "").trim() || undefined;
+
+    const isLoopback = host === "127.0.0.1" || host === "localhost" || host === "::1";
+    if (!isLoopback && !authToken) {
+      console.error(
+        `${c.red}✖ Refusing to bind Studio to non-loopback host "${host}" without authentication.${c.reset}\n` +
+          `  Pass ${c.cyan}--token <secret>${c.reset} or set ${c.cyan}IMMUNOGATE_STUDIO_TOKEN${c.reset} before exposing Studio on a network interface.`
+      );
+      process.exit(1);
+    }
 
     if (!mongoUri || !mongoUri.startsWith("mongodb")) {
       console.error(`${c.red}✖ MONGODB_URI is required to launch ImmunoGate Studio.${c.reset}`);
@@ -315,14 +354,16 @@ async function main(): Promise<void> {
     }
 
     const shield = createImmunoGate({ mongoUri, dbName });
-    const server = createStudioServer({ shield, dbName });
+    const server = createStudioServer({ shield, dbName, authToken });
 
     await new Promise<void>((resolve) => {
-      server.listen(port, "127.0.0.1", () => resolve());
+      server.listen(port, host, () => resolve());
     });
 
     console.log(`\n${c.bold}${c.green}🛡️  ImmunoGate Developer Studio running!${c.reset}`);
-    console.log(`   ${c.cyan}→ http://localhost:${port}${c.reset}  ${c.dim}(MongoDB Atlas db: ${dbName})${c.reset}`);
+    console.log(
+      `   ${c.cyan}→ http://${host}:${port}${c.reset}  ${c.dim}(MongoDB Atlas db: ${dbName} · auth: ${authToken ? "Bearer/header token ON" : "localhost-only"})${c.reset}`
+    );
     console.log(`   ${c.dim}Press Ctrl+C to stop.${c.reset}\n`);
 
     const shutdown = async () => {

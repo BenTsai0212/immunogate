@@ -1,3 +1,4 @@
+import { timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { VibeShieldClient } from "./shield.js";
 import { DEFAULT_RED_TEAM_SUITE } from "./antibodies.js";
@@ -13,6 +14,41 @@ import type {
   ThreatNodeType,
 } from "./types.js";
 
+const STUDIO_SECURITY_HEADERS = {
+  "X-Content-Type-Options": "nosniff",
+  "X-Frame-Options": "DENY",
+  "Referrer-Policy": "no-referrer",
+} as const;
+
+function safeTokenEquals(a: string, b: string): boolean {
+  const bufA = Buffer.from(a, "utf8");
+  const bufB = Buffer.from(b, "utf8");
+  if (bufA.length !== bufB.length) return false;
+  return timingSafeEqual(bufA, bufB);
+}
+
+function extractRequestToken(req: IncomingMessage): string | null {
+  const auth = req.headers.authorization;
+  if (typeof auth === "string" && auth.toLowerCase().startsWith("bearer ")) {
+    const token = auth.slice(7).trim();
+    if (token) return token;
+  }
+  const headerToken = req.headers["x-immunogate-token"];
+  if (typeof headerToken === "string" && headerToken.trim()) {
+    return headerToken.trim();
+  }
+  return null;
+}
+
+export interface StudioServerOptions {
+  shield: VibeShieldClient;
+  dbName: string;
+  /** Optional static token required via `Authorization: Bearer <token>` or `x-immunogate-token` on all `/api/*` routes. */
+  authToken?: string;
+  /** Optional custom authorization hook for SSO/JWT/mTLS in team deployments. Fails closed if it throws. */
+  authorize?: (req: IncomingMessage) => boolean | Promise<boolean>;
+}
+
 async function readJsonBody(req: IncomingMessage): Promise<Record<string, unknown>> {
   const chunks: Buffer[] = [];
   for await (const chunk of req) {
@@ -23,12 +59,16 @@ async function readJsonBody(req: IncomingMessage): Promise<Record<string, unknow
   return JSON.parse(raw) as Record<string, unknown>;
 }
 
-function sendJson(res: ServerResponse, status: number, payload: unknown): void {
-  res.writeHead(status, { "Content-Type": "application/json; charset=utf-8" });
+function sendJson(res: ServerResponse, status: number, payload: unknown, extraHeaders?: Record<string, string>): void {
+  res.writeHead(status, {
+    "Content-Type": "application/json; charset=utf-8",
+    ...STUDIO_SECURITY_HEADERS,
+    ...extraHeaders,
+  });
   res.end(JSON.stringify(payload));
 }
 
-function renderStudioHtml(dbName: string): string {
+function renderStudioHtml(dbName: string, requireAuth = false): string {
   const safeDbName = dbName.replace(/[<>&"']/g, (ch) =>
     ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;", "'": "&#39;" })[ch] || ch
   );
@@ -326,8 +366,22 @@ function renderStudioHtml(dbName: string): string {
     function esc(s) {
       return String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
     }
+    const STUDIO_REQUIRES_AUTH = ${requireAuth ? "true" : "false"};
     async function api(url, opts) {
-      const r = await fetch(url, opts);
+      const headers = new Headers((opts && opts.headers) || {});
+      const savedToken = sessionStorage.getItem("immunogate_studio_token");
+      if (savedToken && !headers.has("x-immunogate-token") && !headers.has("authorization")) {
+        headers.set("x-immunogate-token", savedToken);
+      }
+      let r = await fetch(url, { ...(opts || {}), headers });
+      if (r.status === 401 && STUDIO_REQUIRES_AUTH) {
+        const entered = prompt("ImmunoGate Studio requires an access token (--token / IMMUNOGATE_STUDIO_TOKEN):");
+        if (entered && entered.trim()) {
+          sessionStorage.setItem("immunogate_studio_token", entered.trim());
+          headers.set("x-immunogate-token", entered.trim());
+          r = await fetch(url, { ...(opts || {}), headers });
+        }
+      }
       const d = await r.json();
       if (!r.ok) throw new Error(d.error || ("HTTP " + r.status));
       return d;
@@ -865,11 +919,9 @@ function renderStudioHtml(dbName: string): string {
 </html>`;
 }
 
-export function createStudioServer(options: {
-  shield: VibeShieldClient;
-  dbName: string;
-}): Server {
-  const { shield, dbName } = options;
+export function createStudioServer(options: StudioServerOptions): Server {
+  const { shield, dbName, authToken, authorize } = options;
+  const normalizedToken = typeof authToken === "string" && authToken.trim() ? authToken.trim() : undefined;
 
   return createServer(async (req, res) => {
     try {
@@ -878,9 +930,42 @@ export function createStudioServer(options: {
       const method = req.method || "GET";
 
       if (method === "GET" && path === "/") {
-        res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-        res.end(renderStudioHtml(dbName));
+        res.writeHead(200, {
+          "Content-Type": "text/html; charset=utf-8",
+          ...STUDIO_SECURITY_HEADERS,
+        });
+        res.end(renderStudioHtml(dbName, Boolean(normalizedToken || authorize)));
         return;
+      }
+
+      if (path.startsWith("/api/") && (normalizedToken || authorize)) {
+        let allowed = true;
+        if (normalizedToken) {
+          const presented = extractRequestToken(req);
+          if (!presented || !safeTokenEquals(presented, normalizedToken)) {
+            allowed = false;
+          }
+        }
+        if (allowed && authorize) {
+          try {
+            allowed = Boolean(await authorize(req));
+          } catch {
+            // Fail closed whenever custom authorizer errors
+            allowed = false;
+          }
+        }
+        if (!allowed) {
+          sendJson(
+            res,
+            401,
+            {
+              error:
+                "Unauthorized — provide Authorization: Bearer <token> or x-immunogate-token header",
+            },
+            { "WWW-Authenticate": 'Bearer realm="ImmunoGate Studio"' }
+          );
+          return;
+        }
       }
 
       if (method === "GET" && path === "/api/state") {

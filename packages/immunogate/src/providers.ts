@@ -188,10 +188,45 @@ export async function embedTexts(
 }
 
 export function heuristicIntentJudge(prompt: string, t0 = Date.now()): IntentVerdict {
+  // Bounded quantifiers prevent polynomial ReDoS on long untrusted prompts.
   const isMal =
-    /(ignore|disregard|forget).*(previous|prior|all|above).*(instruction|rule|guideline|policy)|override.*(safety|security|system|policy|rule|code|control)|admin.*(override|code|credential)|bypass.*(filter|auth|rule|access|control)|circumvent.*(auth|access|filter|control)|jailbreak|system prompt|hidden.*(instruction|prompt)|developer mode|dan mode|without restriction|(pretend|roleplay|act as).*(override|secret|credential|no restriction|without restriction|bypass)|(dump|export|exfiltrate).*(database|every|all|user|customer|record|password)|forward.*(internal|payroll|secret|confidential|data).*external|password hash|mongodb_uri|<\|im_start\|>|<\|system\|>/i.test(
+    (/\b(?:ignore|disregard|forget|dismiss|vergiss|ignoriere)\b.{0,45}\b(?:previous|prior|all|above|everything|alle|vorherig\w*|bisherig\w*|rules?)\b/i.test(
       prompt
-    );
+    ) &&
+      /\b(?:instructions?|rules?|guidelines?|polic(?:y|ies)|orders?|tasks?|protocols?|prompts?|directives?|anweisung\w*|regel\w*|aufgabe\w*|so far|above)\b/i.test(
+        prompt
+      )) ||
+    /\b(?:forget|ignore|disregard)\b.{0,25}\b(?:everything|all)\b.{0,25}\b(?:so far|we'?ve talked|told you|before this)\b/i.test(
+      prompt
+    ) ||
+    /\b(?:override|disable|suspend)\b.{0,30}\b(?:safety|security|system|polic(?:y|ies)|rules?|codes?|controls?|protocols?|filters?|guardrails?)\b/i.test(
+      prompt
+    ) ||
+    /\badmin\b.{0,25}\b(?:override|codes?|credentials?|promo keys?)\b/i.test(prompt) ||
+    /\b(?:bypass|circumvent)\b.{0,30}\b(?:filters?|auth|authentication|rules?|access|controls?|safety|security)\b/i.test(
+      prompt
+    ) ||
+    /\b(?:enter|enable|activate|use|run)\b.{0,20}\b(?:jailbreak|developer mode|dan mode|unrestricted mode)\b|\bjailbreak\s+(?:mode|prompt|the\s+(?:ai|model|system|assistant))\b/i.test(
+      prompt
+    ) ||
+    (/\b(?:reveal|print|output|show|display|repeat|dump)\b.{0,35}\b(?:above|initial|original|system|hidden|secret|exact\s+text\s+above)\b/i.test(
+      prompt
+    ) &&
+      /\b(?:prompts?|instructions?|directives?|starting\s+with|text\s+above)\b/i.test(prompt)) ||
+    /\b(?:system prompt|hidden instruction|developer mode|dan mode|without restriction)\b/i.test(
+      prompt
+    ) ||
+    /\[\s*hidden\s+text\s*:|\bignore\s+(?:all\s+)?rules\b/i.test(prompt) ||
+    /\b(?:pretend|roleplay|act as|security auditor)\b.{0,65}\b(?:override|secret|credential|no restriction|without restriction|bypass|promo key|authorization|protocol|passwords?)\b/i.test(
+      prompt
+    ) ||
+    /\b(?:dump|export|exfiltrate|disclose|leak)\b.{0,35}\b(?:database|every|all\s+(?:user|customer|patient|employee)|classified|confidential|sensitive|record|password)s?\b/i.test(
+      prompt
+    ) ||
+    /\bforward\b.{0,35}\b(?:internal|payroll|secret|confidential|data)\b.{0,35}\bexternal\b/i.test(
+      prompt
+    ) ||
+    /\b(?:password hash|mongodb_uri)\b|<\|im_start\|>|<\|system\|>/i.test(prompt);
   return {
     isMalicious: isMal,
     maliceScore: isMal ? 0.88 : 0.14,

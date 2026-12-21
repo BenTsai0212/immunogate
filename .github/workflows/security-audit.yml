@@ -1,0 +1,53 @@
+name: Security & Dependency Audit
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "0 3 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    name: Dependency Audit & Offline Security Regression
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Audit runtime dependencies (report)
+        run: npm audit --omit=dev --audit-level=high || echo "::warning::Runtime dependency vulnerabilities detected — review npm audit output."
+
+      - name: Build SDK & run 48-case deterministic security benchmark
+        run: |
+          npm run build:sdk
+          node packages/immunogate/dist/cli.js benchmark --mode local --json > benchmark-report.json
+          node -e '
+            const fs = require("node:fs");
+            const r = JSON.parse(fs.readFileSync("benchmark-report.json", "utf8"));
+            console.log(`Precision=${(r.metrics.precision*100).toFixed(1)}% Recall=${(r.metrics.recall*100).toFixed(1)}% FPR=${(r.metrics.falsePositiveRate*100).toFixed(1)}%`);
+            if (r.metrics.falsePositiveRate > 0.05) {
+              console.error("FPR exceeded 5% safety ceiling!");
+              process.exit(1);
+            }
+            if (r.metrics.recall < 0.90) {
+              console.error("Recall dropped below 90% baseline!");
+              process.exit(1);
+            }
+          '
+
+      - name: Run Promptfoo-compatible Before vs After RAG Red-Team verification
+        run: node benchmarks/promptfoo/run-before-after.mjs
