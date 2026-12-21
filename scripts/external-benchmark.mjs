@@ -82,7 +82,7 @@ function pct(v) {
 }
 
 function sanitizeSample(text) {
-  return text.replace(/\s+/g, " ").replace(/\|/g, "\\|").slice(0, 110);
+  return text.replace(/\\/g, "\\\\").replace(/\s+/g, " ").replace(/\|/g, "\\|").slice(0, 110);
 }
 
 async function main() {
