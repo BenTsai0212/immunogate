@@ -27,3 +27,8 @@ npm-debug.log*
 !.env.example
 
 *.tsbuildinfo
+
+# local python sidecar venv
+.venv*
+__pycache__/
+
