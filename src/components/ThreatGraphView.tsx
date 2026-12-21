@@ -21,7 +21,7 @@ const NODE_TYPE_CONFIG: Record<
   antibody: { en: "Antibody", zh: "免疫抗體", color: "#00ED64", symbol: "◆", shape: "diamond" },
   event: { en: "Attack Variant", zh: "攻擊事件", color: "#fb7185", symbol: "●", shape: "circle" },
   doc: { en: "Targeted Doc", zh: "目標文件", color: "#38bdf8", symbol: "■", shape: "rect" },
-  session: { en: "Session / Role", zh: "會話 / 角色", color: "#a78bfa", symbol: "▬", shape: "pill" },
+  session: { en: "Session / Role", zh: "會話 / 角色", color: "#2dd4bf", symbol: "▬", shape: "pill" },
 };
 
 const NODE_ORDER: ThreatNodeType[] = ["family", "antibody", "event", "doc", "session"];
@@ -39,7 +39,19 @@ function decisionPillClass(dec?: string): string {
   return "bg-rose-500/15 text-rose-300 border-rose-500/40";
 }
 
-export default function ThreatGraphView({ lang }: { lang: "en" | "zh" }) {
+export default function ThreatGraphView({
+  lang,
+  embedded = false,
+  initialSelectedId,
+  onJumpToHistory,
+  onStatsLoaded,
+}: {
+  lang: "en" | "zh";
+  embedded?: boolean;
+  initialSelectedId?: string | null;
+  onJumpToHistory?: (query: string) => void;
+  onStatsLoaded?: (stats: { nodes: number; invalidated: number }) => void;
+}) {
   const isZh = lang === "zh";
   const [data, setData] = useState<GraphApiResponse | null>(null);
   const [liveMode, setLiveMode] = useState(false);
@@ -82,16 +94,29 @@ export default function ThreatGraphView({ lang }: { lang: "en" | "zh" }) {
       }
       setLiveMode(Boolean(json.live));
       setData(json);
+      onStatsLoaded?.({
+        nodes: json.nodes?.length || 0,
+        invalidated: json.stats?.invalidatedAntibodies || 0,
+      });
     } catch (e) {
       setErrMsg(e instanceof Error ? e.message : "Failed to load threat graph");
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [onStatsLoaded]);
 
   useEffect(() => {
     void loadGraph();
   }, [loadGraph]);
+
+  useEffect(() => {
+    if (!initialSelectedId || !data?.nodes?.length) return;
+    if (data.nodes.some((n) => n.id === initialSelectedId)) {
+      setSelectedId(initialSelectedId);
+      setPath([initialSelectedId]);
+      setIsolated(false);
+    }
+  }, [initialSelectedId, data]);
 
   const visibleNodes = useMemo(() => {
     return (data?.nodes || []).filter((n) => !hiddenTypes.has(n.type));
@@ -361,11 +386,13 @@ export default function ThreatGraphView({ lang }: { lang: "en" | "zh" }) {
                     : "LOCAL PREVIEW (WITH ADR 0013 CONFLICTS)"}
               </span>
             </div>
-            <p className="text-xs text-slate-400 mt-1 mb-0">
-              {isZh
-                ? "形狀＋顏色雙重編碼：點擊任一節點漸進展開並淡化無關節點，支援「只看它」隔離模式、鍵盤導航與 ADR 0013 抗體衝突自動失效。"
-                : "Dual shape + color encoding: click any node to progressively expand and dim unrelated nodes, isolate with 'Only This', and inspect ADR 0013 invalidated antibodies."}
-            </p>
+            {!embedded && (
+              <p className="text-xs text-slate-400 mt-1 mb-0">
+                {isZh
+                  ? "點擊節點漸進展開並淡化無關節點，支援「只看它」與 ADR 0013 失效檢視。"
+                  : "Click any node to progressively expand and dim unrelated nodes."}
+              </p>
+            )}
           </div>
 
           <div className="flex items-center gap-2 flex-wrap">
@@ -860,6 +887,20 @@ export default function ThreatGraphView({ lang }: { lang: "en" | "zh" }) {
                     {isZh ? NODE_TYPE_CONFIG[selectedNode.type].zh : NODE_TYPE_CONFIG[selectedNode.type].en}
                   </span>
                   <div className="flex items-center gap-1.5">
+                    {onJumpToHistory && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onJumpToHistory(
+                            selectedNode.meta?.family ||
+                              selectedNode.id.replace(/^(family|antibody|event|doc|session):/, "")
+                          )
+                        }
+                        className="px-2 py-1 rounded-lg bg-[#04141f] border border-[var(--border)] text-sky-300 hover:border-sky-400/60 font-mono text-[10.5px] cursor-pointer"
+                      >
+                        {isZh ? "事件 →" : "Events →"}
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => setIsolated((v) => !v)}
