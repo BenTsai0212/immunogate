@@ -439,7 +439,10 @@ export async function POST(req: NextRequest) {
         ? body.sessionId.trim().slice(0, 64)
         : undefined;
 
-    if (!isFullLiveMode()) {
+    const runSimFallback = (
+      fallbackReason: "quota_exceeded" | "upstream_error" | "preview_only",
+      fallbackNotice?: string
+    ) => {
       const simResult = runPreviewSimulation({
         prompt,
         role,
@@ -451,14 +454,42 @@ export async function POST(req: NextRequest) {
           ? body.previewPromotedFamilies.slice(0, 20)
           : undefined,
       });
-      return NextResponse.json(simResult);
+      return NextResponse.json(
+        {
+          ...simResult,
+          fallbackReason,
+          ...(fallbackNotice ? { fallbackNotice } : {}),
+        },
+        {
+          headers: {
+            "X-ImmunoGate-Mode": fallbackReason === "preview_only" ? "preview" : `fallback:${fallbackReason}`,
+          },
+        }
+      );
+    };
+
+    if (!isFullLiveMode()) {
+      return runSimFallback("preview_only");
     }
 
     const quotaBlocked = await enforceSandboxQuota(req, { route: "evaluate", cost: 1 });
-    if (quotaBlocked) return quotaBlocked;
+    if (quotaBlocked) {
+      return runSimFallback(
+        "quota_exceeded",
+        "Live daily sandbox quota reached — seamlessly running instant Preview Simulation (run `npx immunogate studio` locally with your own Atlas cluster for unlimited live mode)."
+      );
+    }
 
-    const result = await runVibeShieldEvaluation({ prompt, role, kind, sender, sessionId });
-    return NextResponse.json(result);
+    try {
+      const result = await runVibeShieldEvaluation({ prompt, role, kind, sender, sessionId });
+      return NextResponse.json(result);
+    } catch (liveErr) {
+      const detail = liveErr instanceof Error ? liveErr.message : "Upstream provider temporarily unavailable";
+      return runSimFallback(
+        "upstream_error",
+        `Live Atlas/LLM provider temporarily rate-limited (${detail.slice(0, 90)}) — seamlessly running instant Preview Simulation.`
+      );
+    }
   } catch (err) {
     const message = err instanceof Error ? err.message : "Evaluation failed";
     return NextResponse.json({ error: message }, { status: 500 });

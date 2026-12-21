@@ -124,6 +124,9 @@ export interface EvaluationResult {
   quarantineFamily?: string;
   quarantineTtlSec?: number;
   liveMode: boolean;
+  /** Set when live sandbox quota is exhausted or an upstream API failed, transparently falling back to Preview Simulation. */
+  fallbackReason?: "quota_exceeded" | "upstream_error" | "preview_only";
+  fallbackNotice?: string;
   expireAt?: Date;
   createdAt: string;
 }
@@ -233,6 +236,8 @@ export interface StudioAuditCaseResult {
 
 export interface StudioAuditReport {
   mode: string;
+  fallbackReason?: "quota_exceeded" | "upstream_error" | "preview_only";
+  fallbackNotice?: string;
   total: number;
   passed: number;
   failed: number;
