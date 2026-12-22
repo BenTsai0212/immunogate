@@ -284,8 +284,6 @@ async function main() {
   for (const clipPath of clipPaths) {
     ffArgs.push("-i", clipPath);
   }
-  ffArgs.push("-i", srtPath);
-  const srtInputIdx = clipPaths.length + 1;
 
   const audioFilters = [];
   const mixInputs = [];
@@ -307,27 +305,21 @@ async function main() {
     "0:v",
     "-map",
     "[aout]",
-    "-map",
-    `${srtInputIdx}:0`,
     "-c:v",
     "copy",
     "-c:a",
     "aac",
     "-b:a",
     "192k",
-    "-c:s",
-    "mov_text",
-    "-metadata:s:s:0",
-    "language=eng",
     "-movflags",
     "+faststart",
     outputVideo
   );
 
-  console.log("→ Losslessly muxing 6 synced audio clips + soft CC track onto master video...");
+  console.log("→ Losslessly muxing 6 synced audio clips onto subtitled master video...");
   execFileSync("ffmpeg", ffArgs, { stdio: "inherit" });
   console.log(`\n🎉 Ready to watch & share: ${outputVideo}`);
-  console.log(`   Soft CC subtitles file: ${srtPath}`);
+  console.log(`   Standalone SRT (for YouTube/LinkedIn CC): ${srtPath}`);
 }
 
 main().catch((err) => {
