@@ -34,7 +34,8 @@ __pycache__/
 
 # local demo voiceover build outputs
 .tmp-demo-audio/
-/immunogate-demo-60s-*.mp4
-/immunogate-demo-60s-*.srt
+/immunogate-demo-*.mp4
+/immunogate-demo-*.srt
+/immunogate-demo-*.ass
 
 
