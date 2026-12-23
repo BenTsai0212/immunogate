@@ -177,11 +177,15 @@ export default function StarshipRadarCanvas({
               {selectedResult.totalLatencyMs}ms
             </span>
           )}
-          {selectedResult && stopGate > 0 && !isEvaluating && (
-            <span className="px-2 py-0.5 rounded bg-[#00ED64]/12 border border-[#00ED64]/35 text-[#00ED64] font-semibold">
-              0 LLM tokens
-            </span>
-          )}
+          {selectedResult && stopGate > 0 && !isEvaluating && (() => {
+            const g3Detail = selectedResult.steps.find((s) => s.gate === 3)?.detail || "";
+            const usedLlmJudge = stopGate === 3 && /\b(gemini|openai|gpt-)\b/i.test(g3Detail);
+            return (
+              <span className="px-2 py-0.5 rounded bg-[#00ED64]/12 border border-[#00ED64]/35 text-[#00ED64] font-semibold">
+                {usedLlmJudge ? "0 RAG gen tokens" : "0 LLM tokens"}
+              </span>
+            );
+          })()}
         </div>
       </div>
 
