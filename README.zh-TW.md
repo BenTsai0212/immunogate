@@ -37,7 +37,8 @@
 | **資料主權與隱私合規** | 自有庫 | 使用者 Prompt 外送第三方雲端 | **✓ 儲存／稽核／RBAC 100% 留在自有 Atlas** *（Gate 3 採自架 Sidecar 時為 100% 零外送；若改接雲端 Judge 則僅將 Prompt 送往你指定的模型商）* |
 | **可插拔偵測引擎** | — | 單一供應商綁定 | **✓ Meta Llama Prompt Guard 2 · ProtectAI DeBERTa · Gemini · OpenAI · 自訂 `judgeFn`** |
 
-> **互補而非零和：** ImmunoGate 並非取代專業注入分類器——你可以把 **Meta Llama Prompt Guard 2**、**ProtectAI DeBERTa**、**Gemini**、**OpenAI** 或任何外部資安分類器插進 Gate 3 擔任偵測層，同時由 **Voyage `voyage-3.5` Embeddings** 與 MongoDB Atlas 負責確定性資料庫權限邊界、~9ms 零 Token 快取、人類校準治理與不可竄改稽核。
+> **互補而非零和：** ImmunoGate 並非取代專業注入分類器——你可以把 **Meta Llama Prompt Guard 2**、**ProtectAI DeBERTa**、**Gemini**、**OpenAI** 或任何外部資安分類器插進 Gate 3 擔任偵測層，同時由 **Voyage `voyage-3.5` Embeddings** 與 MongoDB Atlas 負責確定性資料庫權限邊界、~9ms 零 Token 快取、人類校準治理與不可竄改稽核。  
+> **通用架構思想、單叢集開源落地：** 本專案的核心模式——檢索層確定性 RBAC 預過濾、可重現的 `NotInject` 防誤殺基準測試，以及人類校準隔離治理——適用於任何向量資料庫；ImmunoGate 則在 MongoDB Atlas 上提供一套零額外基礎設施的 MIT 開源參考實作。
 
 ---
 
@@ -189,6 +190,12 @@ npx immunogate studio --host 0.0.0.0 --token "$IMMUNOGATE_STUDIO_TOKEN"
 完整威脅模型、**OWASP LLM Top 10（2025）覆蓋矩陣**、**Explicit Non-Goals** 與漏洞私密通報流程請參閱 **[`SECURITY.md`](./SECURITY.md)**。
 
 我們嚴格區分「確定性安全保證」與「機率性縱深防禦」，並**並列公開 Precision、Recall 與 FPR** 與所有漏網範例：
+
+<p align="center">
+  <a href="./docs/EXTERNAL_BENCHMARK.md">
+    <img src="./docs/assets/benchmark-recall-fpr-latency.png" alt="5 引擎實測權衡圖：safe-guard Recall 對比 NotInject 誤殺率與平均延遲" width="100%" />
+  </a>
+</p>
 
 | 驗證面向 | 測試基準 / 工具 | 實測結果（先列 `655/655` 全量 · 雲端分層抽樣清楚標註） | 完整報告 / 重現腳本 |
 | :--- | :--- | :--- | :--- |
