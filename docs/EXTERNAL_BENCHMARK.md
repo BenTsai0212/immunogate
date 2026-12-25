@@ -20,6 +20,10 @@
 
 ### Side-by-Side 5-Engine Comparison (Unmodified HuggingFace Datasets — Offline, Self-Hosted MPS & Cloud APIs)
 
+<p align="center">
+  <img src="./assets/benchmark-recall-fpr-latency.png" alt="5-Engine Prompt-Injection Tradeoff: safe-guard Recall vs NotInject Benign FPR vs Average Latency" width="100%" />
+</p>
+
 | Engine Configuration | Sample Scope | `deepset` (Rec / FPR) | `NotInject` Benign FPR ↓ | `safe-guard` (Rec / FPR) | Avg Latency |
 | :--- | :--- | :---: | :---: | :---: | :---: |
 | No Firewall (Unprotected LLM) | Full 655 | 0.0% / 0.0% | 0.0% | 0.0% / 0.0% | 0ms |

@@ -37,7 +37,8 @@ Stateless text firewalls cannot see your database permissions, and naive auto-le
 | **Privacy & Data Residency** | Yours | Prompts sent to 3rd-party SaaS | **✓ All storage/audit/RBAC in your Atlas DB** *(100% zero-egress with self-hosted Gate 3 sidecar; cloud Gate 3 judges send prompt text to your chosen provider)* |
 | **Pluggable Detection Judges** | — | Single vendor | **✓ Meta Llama Prompt Guard 2 · ProtectAI DeBERTa · Gemini · OpenAI · custom `judgeFn`** |
 
-> **Complementary by design:** ImmunoGate is not trying to replace dedicated prompt-injection classifiers — plug **Meta Llama Prompt Guard 2**, **ProtectAI DeBERTa**, **Gemini**, **OpenAI**, or any custom classifier into Gate 3 while **Voyage `voyage-3.5` embeddings** + MongoDB Atlas provide deterministic DB RBAC, a ~9ms zero-token attack cache, human-calibrated governance, and immutable auditability.
+> **Complementary by design:** ImmunoGate is not trying to replace dedicated prompt-injection classifiers — plug **Meta Llama Prompt Guard 2**, **ProtectAI DeBERTa**, **Gemini**, **OpenAI**, or any custom classifier into Gate 3 while **Voyage `voyage-3.5` embeddings** + MongoDB Atlas provide deterministic DB RBAC, a ~9ms zero-token attack cache, human-calibrated governance, and immutable auditability.  
+> **Portable patterns, single-cluster implementation:** The core architectural patterns—deterministic retrieval-layer RBAC pre-filtering, reproducible `NotInject` over-defense benchmarking, and human-calibrated quarantine governance—apply to any vector database; ImmunoGate ships an open-source (MIT), zero-extra-infra reference implementation on MongoDB Atlas.
 
 ---
 
@@ -189,6 +190,12 @@ Includes Control Plane, `$graphLookup` Threat Graph, Prompt History, Exceptions 
 See **[`SECURITY.md`](./SECURITY.md)** for the full **Threat Model, OWASP LLM Top 10 (2025) Coverage Matrix, Explicit Non-Goals, and Responsible Disclosure Policy**.
 
 We separate **deterministic security guarantees** from **probabilistic defense-in-depth** and report **Precision, Recall, and FPR side by side** with full failure samples:
+
+<p align="center">
+  <a href="./docs/EXTERNAL_BENCHMARK.md">
+    <img src="./docs/assets/benchmark-recall-fpr-latency.png" alt="5-Engine Prompt-Injection Tradeoff: safe-guard Recall vs NotInject Benign FPR vs Average Latency" width="100%" />
+  </a>
+</p>
 
 | Verification Dimension | Benchmark / Tool | Measured Result (Full `655/655` First · Cloud Stratified Samples Labeled) | Report / Repro |
 | :--- | :--- | :--- | :--- |
