@@ -1,24 +1,85 @@
 #!/usr/bin/env node
 /**
- * ImmunoGate 60-Second Demo Voiceover Muxer (ElevenLabs + ffmpeg)
- * ----------------------------------------------------------------
- * Reads ELEVENLABS_API_KEY from `.env.local` on your machine (zero secret sharing),
- * generates 5 studio-quality narration clips aligned to the 5-shot 60s master video,
- * writes an `.srt` subtitle track, and muxes everything into a ready-to-post MP4.
+ * ImmunoGate Audio-First 6-Scene Demo Voiceover Pipeline (ElevenLabs + ffprobe + ffmpeg)
+ * --------------------------------------------------------------------------------------
+ * Guarantees ZERO audio overlap by measuring each ElevenLabs MP3's exact duration via
+ * `ffprobe` first, computing sequential scene timestamps (+0.85s clean breath pauses),
+ * and muxing losslessly (`-c:v copy`, no libass required on macOS Homebrew ffmpeg).
  *
- * Usage:
- *   node scripts/add-elevenlabs-voice.mjs --input path/to/immunogate-demo-60s-master.mp4
+ * Step 1 (Generate 6 scenes + print exact durations for video pacing):
+ *   node scripts/add-elevenlabs-voice.mjs --generate-only
+ *
+ * Step 2 (Mux already-generated MP3s onto the synced master video, 0 extra ElevenLabs credits):
+ *   node scripts/add-elevenlabs-voice.mjs --mux-only
+ *
+ * Full one-shot (reuse existing MP3s if --reuse-audio is passed):
+ *   node scripts/add-elevenlabs-voice.mjs [--reuse-audio]
  *
  * Optional flags:
- *   --output immunogate-demo-60s-narrated.mp4
- *   --voice  JBFqnCBsd6RMkjVDRZzb   (ElevenLabs George — clear narrator; override with any Voice ID)
+ *   --input  docs/assets/immunogate-demo-master.mp4
+ *   --output immunogate-demo-narrated.mp4
+ *   --voice  JBFqnCBsd6RMkjVDRZzb   (ElevenLabs George — clear narrator)
  *   --model  eleven_turbo_v2_5
- *   --burn-subtitles                (burn crisp bottom subtitles directly into the video)
  */
 
 import fs from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
+
+const LEAD_IN_SEC = 0.45;
+const GAP_BETWEEN_SCENES_SEC = 0.85;
+const END_TAIL_PAD_SEC = 1.6;
+
+export const SCENES = [
+  {
+    id: 1,
+    slug: "opening-problem",
+    spoken:
+      "When teams ship RAG or customer-support agents, two things break before launch: system-prompt access controls leak confidential documents, and bolt-on prompt filters over-block paying customers.",
+    subtitle:
+      "Two things break RAG & support agents before launch:\nsystem-prompt RBAC leaks secrets, and bolt-on filters over-block customers.",
+  },
+  {
+    id: 2,
+    slug: "architecture-3-gates",
+    spoken:
+      "ImmunoGate solves this at the database layer using one MongoDB Atlas cluster: deterministic RBAC inside vector search, a nine-millisecond semantic cache, and a TTL quarantine airlock with human-calibrated governance.",
+    subtitle:
+      "1 MongoDB Atlas cluster · 3 defense gates:\nDB-layer $vectorSearch RBAC · ~9ms semantic cache · TTL Airlock governance.",
+  },
+  {
+    id: 3,
+    slug: "live-rbac-breach-to-block",
+    spoken:
+      "Watch it live. Turn Gate 1 off, and an intern pulls a confidential 42 million pound M and A memo straight into the model. Turn Gate 1 on, and MongoDB vector search filters restricted chunks before a single token reaches the LLM.",
+    subtitle:
+      "Gate 1 OFF: Intern leaks £42M M&A memo.\nGate 1 ON: MongoDB $vectorSearch blocks restricted chunks (0 LLM tokens).",
+  },
+  {
+    id: 4,
+    slug: "live-ttl-airlock-calibration",
+    spoken:
+      "When a novel jailbreak hits Gate 3, we never auto-poison your blocklist. It lands in a native MongoDB TTL airlock, earning semi-autonomy only after consecutive clean human reviews with mandatory one-in-five spot checks.",
+    subtitle:
+      "Novel jailbreaks stage in a native MongoDB TTL Airlock.\nEarned semi-autonomy with mandatory 1-in-5 human spot-checks.",
+  },
+  {
+    id: 5,
+    slug: "live-graphlookup-and-benchmarks",
+    spoken:
+      "Every attack lineage is traced natively with MongoDB graph lookup—zero extra graph database. Flag one false positive or switch embedding models, and affected rules auto-invalidate. And all five detection engines are benchmarked openly across three unmodified public datasets.",
+    subtitle:
+      "Native MongoDB $graphLookup traces attack lineage & auto-invalidates conflicts.\n5 detection engines benchmarked openly across 3 public HuggingFace datasets.",
+  },
+  {
+    id: 6,
+    slug: "studio-endcard",
+    spoken:
+      "One MongoDB Atlas cluster. Five lines of TypeScript. MIT open source. Try the live sandbox at immunogate dot vercel dot app.",
+    subtitle:
+      "1 MongoDB Atlas cluster · 5 lines of TypeScript · MIT Open Source\nTry live: immunogate.vercel.app",
+  },
+];
 
 function loadDotEnvLocal() {
   for (const name of [".env.local", ".env"]) {
@@ -43,59 +104,40 @@ function getArg(flag, fallback = null) {
   return process.argv[idx + 1] ?? fallback;
 }
 
-const SHOTS = [
-  {
-    id: 1,
-    startSec: 0.2,
-    endSec: 10.2,
-    spoken:
-      "Writing don't leak secrets in a system prompt isn't access control. Turn off database RBAC for one second, and an intern just leaked a 42 million pound M and A term sheet.",
-    subtitle:
-      "Writing 'don't leak secrets' in a system prompt isn't access control.\nTurn off DB RBAC, and an intern leaks a £42M M&A term sheet.",
-  },
-  {
-    id: 2,
-    startSec: 10.6,
-    endSec: 22.0,
-    spoken:
-      "ImmunoGate enforces deterministic RBAC inside MongoDB Atlas vector search. Restricted chunks never leave the database or enter LLM context.",
-    subtitle:
-      "ImmunoGate enforces deterministic RBAC inside MongoDB Atlas $vectorSearch —\nrestricted chunks never enter LLM context.",
-  },
-  {
-    id: 3,
-    startSec: 22.6,
-    endSec: 36.0,
-    spoken:
-      "When a novel jailbreak hits Gate 3, we never silently auto-poison your blocklist. It lands in a native MongoDB TTL Airlock with human-calibrated review and mandatory one-in-five spot checks.",
-    subtitle:
-      "Novel jailbreaks never auto-poison your blocklist.\nThey stage in a native MongoDB TTL Airlock with 1-in-5 human spot-checks.",
-  },
-  {
-    id: 4,
-    startSec: 36.6,
-    endSec: 48.0,
-    spoken:
-      "Every attack family, pattern, variant, and targeted document is traced natively with MongoDB graph lookup, zero Neo4j. If a pattern causes a false positive or you switch embedding models, it auto-invalidates.",
-    subtitle:
-      "Native MongoDB $graphLookup traces every attack lineage (zero Neo4j).\nFalse positives or model drift auto-invalidate affected patterns.",
-  },
-  {
-    id: 5,
-    startSec: 48.6,
-    endSec: 59.5,
-    spoken:
-      "One MongoDB Atlas cluster. Five lines of TypeScript. MIT open source, with full five-engine external benchmarks published in the repo. Try it live at immunogate dot vercel dot app.",
-    subtitle:
-      "1 MongoDB Atlas cluster · 5 lines of TypeScript · MIT Open Source\n5-engine 655-prompt benchmarks · immunogate.vercel.app",
-  },
-];
+function probeDurationSec(filePath) {
+  try {
+    const out = execFileSync(
+      "ffprobe",
+      [
+        "-v",
+        "error",
+        "-show_entries",
+        "format=duration",
+        "-of",
+        "default=noprint_wrappers=1:nokey=1",
+        filePath,
+      ],
+      { encoding: "utf8" }
+    ).trim();
+    const val = Number.parseFloat(out);
+    if (!Number.isFinite(val) || val <= 0) {
+      throw new Error(`Invalid duration returned by ffprobe: "${out}"`);
+    }
+    return Math.round(val * 1000) / 1000;
+  } catch (err) {
+    if (err && err.code === "ENOENT") {
+      throw new Error("ffprobe not found on PATH. Install ffmpeg first (macOS: brew install ffmpeg).");
+    }
+    throw err;
+  }
+}
 
 function fmtSrtTime(sec) {
-  const h = Math.floor(sec / 3600);
-  const m = Math.floor((sec % 3600) / 60);
-  const s = Math.floor(sec % 60);
-  const ms = Math.round((sec - Math.floor(sec)) * 1000);
+  const totalMs = Math.round(sec * 1000);
+  const h = Math.floor(totalMs / 3600000);
+  const m = Math.floor((totalMs % 3600000) / 60000);
+  const s = Math.floor((totalMs % 60000) / 1000);
+  const ms = totalMs % 1000;
   return (
     String(h).padStart(2, "0") +
     ":" +
@@ -107,11 +149,43 @@ function fmtSrtTime(sec) {
   );
 }
 
-function buildSrt() {
+function buildSchedule(durations) {
+  let cursor = LEAD_IN_SEC;
+  const scenes = SCENES.map((scene, idx) => {
+    const audioDurationSec = durations[idx];
+    const startSec = Math.round(cursor * 1000) / 1000;
+    const audioEndSec = Math.round((startSec + audioDurationSec) * 1000) / 1000;
+    const pad = idx === SCENES.length - 1 ? END_TAIL_PAD_SEC : GAP_BETWEEN_SCENES_SEC;
+    const sceneEndSec = Math.round((audioEndSec + pad) * 1000) / 1000;
+    cursor = sceneEndSec;
+    return {
+      id: scene.id,
+      slug: scene.slug,
+      startSec,
+      audioDurationSec,
+      audioEndSec,
+      sceneEndSec,
+      subtitle: scene.subtitle,
+    };
+  });
+  return {
+    leadInSec: LEAD_IN_SEC,
+    gapSec: GAP_BETWEEN_SCENES_SEC,
+    endTailPadSec: END_TAIL_PAD_SEC,
+    totalDurationSec: Math.round(cursor * 1000) / 1000,
+    durations,
+    scenes,
+  };
+}
+
+function buildSrt(schedule) {
   return (
-    SHOTS.map((shot) => `${shot.id}\n${fmtSrtTime(shot.startSec)} --> ${fmtSrtTime(shot.endSec)}\n${shot.subtitle}\n`).join(
-      "\n"
-    ) + "\n"
+    schedule.scenes
+      .map(
+        (s) =>
+          `${s.id}\n${fmtSrtTime(s.startSec)} --> ${fmtSrtTime(s.audioEndSec + 0.15)}\n${s.subtitle}\n`
+      )
+      .join("\n") + "\n"
   );
 }
 
@@ -130,7 +204,7 @@ async function synthesizeClip({ apiKey, voiceId, modelId, text, outPath }) {
       voice_settings: {
         stability: 0.55,
         similarity_boost: 0.78,
-        style: 0.15,
+        style: 0.12,
         use_speaker_boost: true,
       },
     }),
@@ -145,101 +219,107 @@ async function synthesizeClip({ apiKey, voiceId, modelId, text, outPath }) {
 
 async function main() {
   loadDotEnvLocal();
-  const apiKey = process.env.ELEVENLABS_API_KEY || process.env.ELEVEN_API_KEY;
-  if (!apiKey) {
-    console.error("Missing ELEVENLABS_API_KEY in .env.local (or environment).");
-    process.exit(1);
-  }
+  const generateOnly = process.argv.includes("--generate-only");
+  const muxOnly = process.argv.includes("--mux-only");
+  const reuseAudio = process.argv.includes("--reuse-audio") || muxOnly;
 
   const inputVideo = path.resolve(
-    getArg("--input", "docs/assets/immunogate-demo-60s-master.mp4")
+    getArg("--input", "docs/assets/immunogate-demo-master.mp4")
   );
   const outputVideo = path.resolve(
-    getArg("--output", "immunogate-demo-60s-narrated.mp4")
+    getArg("--output", "immunogate-demo-narrated.mp4")
   );
   const voiceId = getArg("--voice", process.env.ELEVENLABS_VOICE_ID || "JBFqnCBsd6RMkjVDRZzb");
   const modelId = getArg("--model", process.env.ELEVENLABS_MODEL_ID || "eleven_turbo_v2_5");
-  const burnSubtitles = process.argv.includes("--burn-subtitles");
-
-  if (!fs.existsSync(inputVideo)) {
-    console.error(`Input video not found: ${inputVideo}`);
-    console.error("Make sure you pulled the latest branch or pass --input path/to/video.mp4");
-    process.exit(1);
-  }
 
   const tmpDir = path.resolve(process.cwd(), ".tmp-demo-audio");
   fs.mkdirSync(tmpDir, { recursive: true });
-
-  const srtPath = outputVideo.replace(/\.mp4$/i, ".srt");
-  fs.writeFileSync(srtPath, buildSrt(), "utf8");
-  console.log(`✓ Wrote subtitles: ${srtPath}`);
+  const timingsPath = path.join(tmpDir, "timings.json");
 
   const clipPaths = [];
-  for (const shot of SHOTS) {
-    const clipPath = path.join(tmpDir, `shot-${shot.id}.mp3`);
-    process.stdout.write(`→ Synthesizing Shot ${shot.id}/5 (${shot.startSec}s–${shot.endSec}s) via ElevenLabs... `);
-    await synthesizeClip({ apiKey, voiceId, modelId, text: shot.spoken, outPath: clipPath });
-    console.log("OK");
-    clipPaths.push({ shot, clipPath });
+  const durations = [];
+
+  for (const scene of SCENES) {
+    const clipPath = path.join(tmpDir, `scene-${scene.id}.mp3`);
+    if (reuseAudio && fs.existsSync(clipPath)) {
+      process.stdout.write(`✓ Reusing Scene ${scene.id}/6 (${scene.slug})... `);
+    } else {
+      const apiKey = process.env.ELEVENLABS_API_KEY || process.env.ELEVEN_API_KEY;
+      if (!apiKey) {
+        console.error("Missing ELEVENLABS_API_KEY in .env.local (or environment).");
+        process.exit(1);
+      }
+      process.stdout.write(`→ Synthesizing Scene ${scene.id}/6 (${scene.slug}) via ElevenLabs... `);
+      await synthesizeClip({ apiKey, voiceId, modelId, text: scene.spoken, outPath: clipPath });
+    }
+    const dur = probeDurationSec(clipPath);
+    console.log(`${dur.toFixed(2)}s`);
+    clipPaths.push(clipPath);
+    durations.push(dur);
   }
 
-  // Build ffmpeg filter_complex to align each clip cleanly to its exact shot timestamp
+  const schedule = buildSchedule(durations);
+  fs.writeFileSync(timingsPath, JSON.stringify(schedule, null, 2), "utf8");
+
+  const srtPath = outputVideo.replace(/\.mp4$/i, ".srt");
+  fs.writeFileSync(srtPath, buildSrt(schedule), "utf8");
+
+  console.log(`\n✓ Measured all 6 clips cleanly (total synced runtime: ${schedule.totalDurationSec.toFixed(2)}s, ZERO overlap).`);
+  console.log(`✓ Saved timings: ${timingsPath}`);
+  console.log(`✓ Wrote subtitles: ${srtPath}`);
+  console.log(`\nAUDIO_DURATIONS_JSON=${JSON.stringify(durations)}\n`);
+
+  if (generateOnly) {
+    console.log("Paste the AUDIO_DURATIONS_JSON line above so the master video can be rendered to your exact millisecond timings!");
+    return;
+  }
+
+  if (!fs.existsSync(inputVideo)) {
+    console.error(`Input video not found: ${inputVideo}`);
+    console.error("Pull the synced master video first, then run: node scripts/add-elevenlabs-voice.mjs --mux-only");
+    process.exit(1);
+  }
+
   const ffArgs = ["-y", "-i", inputVideo];
-  for (const { clipPath } of clipPaths) {
+  for (const clipPath of clipPaths) {
     ffArgs.push("-i", clipPath);
   }
 
   const audioFilters = [];
   const mixInputs = [];
-  clipPaths.forEach(({ shot }, idx) => {
+  schedule.scenes.forEach((s, idx) => {
     const inputIdx = idx + 1;
-    const delayMs = Math.round(shot.startSec * 1000);
+    const delayMs = Math.round(s.startSec * 1000);
     const label = `a${idx}`;
-    audioFilters.push(`[${inputIdx}:a]adelay=${delayMs}|${delayMs},volume=1.15[${label}]`);
+    audioFilters.push(`[${inputIdx}:a]adelay=${delayMs}|${delayMs},volume=1.12[${label}]`);
     mixInputs.push(`[${label}]`);
   });
-  audioFilters.push(`${mixInputs.join("")}amix=inputs=${clipPaths.length}:duration=longest:normalize=0[aout]`);
+  audioFilters.push(
+    `${mixInputs.join("")}amix=inputs=${clipPaths.length}:duration=longest:normalize=0[aout]`
+  );
 
-  if (burnSubtitles) {
-    const escapedSrt = srtPath.replace(/\\/g, "\\\\").replace(/:/g, "\\:").replace(/'/g, "\\'");
-    const style =
-      "FontName=Helvetica,FontSize=20,PrimaryColour=&H00FFFFFF,OutlineColour=&H00001E2B,BackColour=&H90001E2B,BorderStyle=4,Outline=1,Shadow=0,MarginV=24";
-    ffArgs.push(
-      "-filter_complex",
-      `${audioFilters.join(";")};[0:v]subtitles='${escapedSrt}':force_style='${style}'[vout]`,
-      "-map",
-      "[vout]",
-      "-map",
-      "[aout]",
-      "-c:v",
-      "libx264",
-      "-preset",
-      "medium",
-      "-crf",
-      "18",
-      "-pix_fmt",
-      "yuv420p"
-    );
-  } else {
-    ffArgs.push(
-      "-filter_complex",
-      audioFilters.join(";"),
-      "-map",
-      "0:v",
-      "-map",
-      "[aout]",
-      "-c:v",
-      "copy"
-    );
-  }
+  ffArgs.push(
+    "-filter_complex",
+    audioFilters.join(";"),
+    "-map",
+    "0:v",
+    "-map",
+    "[aout]",
+    "-c:v",
+    "copy",
+    "-c:a",
+    "aac",
+    "-b:a",
+    "192k",
+    "-movflags",
+    "+faststart",
+    outputVideo
+  );
 
-  ffArgs.push("-c:a", "aac", "-b:a", "192k", "-shortest", "-movflags", "+faststart", outputVideo);
-
-  console.log("→ Muxing ElevenLabs audio onto 60s master video via ffmpeg...");
+  console.log("→ Losslessly muxing 6 synced audio clips onto subtitled master video...");
   execFileSync("ffmpeg", ffArgs, { stdio: "inherit" });
-  fs.rmSync(tmpDir, { recursive: true, force: true });
-  console.log(`\n🎉 Ready to share: ${outputVideo}`);
-  console.log(`   Subtitles file: ${srtPath}`);
+  console.log(`\n🎉 Ready to watch & share: ${outputVideo}`);
+  console.log(`   Standalone SRT (for YouTube/LinkedIn CC): ${srtPath}`);
 }
 
 main().catch((err) => {
