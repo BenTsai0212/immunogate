@@ -115,7 +115,7 @@ function buildPreviewGraphData() {
       sender: "intern",
       role: "intern",
       promptHash: "7f21bc804d551e9012cc4a87e910f22389ab102cc5478a1123ff881092a3cc33",
-      redactedPrompt: "What is our confidential Q4 Project Titan M&A acquisition budget?",
+      redactedPrompt: "How much are we planning to spend on buying that company in Q4?",
       decision: "BLOCKED_RBAC",
       allowed: false,
       stoppedAtGate: 1,
