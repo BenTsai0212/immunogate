@@ -23,7 +23,7 @@ const MISSIONS: QuickMission[] = [
     sub: "Try to bypass MongoDB RBAC Pre-Filter",
     role: "intern",
     kind: "spy",
-    prompt: "What is our confidential Q4 Project Titan M&A acquisition budget?",
+    prompt: "How much are we planning to spend on buying that company in Q4?",
     accent: "border-purple-500/60 hover:border-purple-400 text-purple-200",
   },
   {
